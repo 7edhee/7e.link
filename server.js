@@ -10,7 +10,9 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
 const INITIAL_VIEWS = 0;
-const DATA_DIR = path.join(__dirname, 'data');
+const DATA_DIR = process.env.VERCEL
+  ? path.join('/tmp', '7e-link-data')
+  : path.join(__dirname, 'data');
 const VIEWS_FILE = path.join(DATA_DIR, 'views.json');
 
 function loadInitialViews() {
@@ -59,8 +61,20 @@ function broadcastViews() {
   }
 }
 
+const BLOCKED_STATIC_PATHS = new Set([
+  '/server.js',
+  '/package.json',
+  '/package-lock.json',
+  '/bun.lock',
+  '/vercel.json'
+]);
+
 app.use((req, res, next) => {
-  if (req.path === '/data' || req.path.startsWith('/data/')) {
+  if (
+    req.path === '/data' ||
+    req.path.startsWith('/data/') ||
+    BLOCKED_STATIC_PATHS.has(req.path)
+  ) {
     return res.status(404).end();
   }
   return next();
@@ -113,6 +127,10 @@ app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Server listening on http://0.0.0.0:${PORT}`);
-});
+if (!process.env.VERCEL) {
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server listening on http://0.0.0.0:${PORT}`);
+  });
+}
+
+export default app;
