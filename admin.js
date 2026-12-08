@@ -10,6 +10,7 @@
     activeNav: 'dashboard',
     contentTab: 'projects',
     projectFilter: 'all',
+    languageCategoryFilter: 'all',
     searchQuery: '',
     userRoleFilter: 'all',
     userSearch: ''
@@ -333,6 +334,8 @@
     var sd = state.siteData;
     var env = state.envStatus || {};
     var publishedProjects = sd.projects.filter(function (p) { return p.status !== 'Draft'; }).length;
+    var languagesList = Array.isArray(sd.languages) ? sd.languages : [];
+    var visibleLanguages = languagesList.filter(function (l) { return l.visible !== false; }).length;
     var activeSocials = sd.socials.filter(function (s) { return s.visible !== false; }).length;
     var activeUsers = sd.users.filter(function (u) { return u.status === 'Active'; }).length;
 
@@ -362,14 +365,14 @@
           '<div class="kpi-sub">' + publishedProjects + ' published · ' + (sd.projects.length - publishedProjects) + ' draft</div>' +
         '</div>' +
         '<div class="panel">' +
-          '<div class="kpi-label">Social Links</div>' +
-          '<div class="kpi-value">' + sd.socials.length + '</div>' +
-          '<div class="kpi-sub">' + activeSocials + ' visible on profile</div>' +
+          '<div class="kpi-label">Languages &amp; Stack</div>' +
+          '<div class="kpi-value">' + languagesList.length + '</div>' +
+          '<div class="kpi-sub">' + visibleLanguages + ' visible · ' + (languagesList.length - visibleLanguages) + ' hidden</div>' +
         '</div>' +
         '<div class="panel">' +
-          '<div class="kpi-label">Directory Users</div>' +
+          '<div class="kpi-label">Socials &amp; Users</div>' +
           '<div class="kpi-value">' + sd.users.length + '</div>' +
-          '<div class="kpi-sub">' + activeUsers + ' active · ' + sd.tracks.length + ' music tracks</div>' +
+          '<div class="kpi-sub">' + activeUsers + ' active · ' + activeSocials + ' socials · ' + sd.tracks.length + ' tracks</div>' +
         '</div>' +
       '</div>' +
 
@@ -448,12 +451,21 @@
 
   // ---- Content Management ----
   function renderContent() {
-    var tabNames = { projects: 'Projects', socials: 'Socials', profile: 'Bio & Profile', tracks: 'Music Tracks' };
-    breadcrumbEl.innerHTML = 'Console / Content / <strong>' + escapeHtml(tabNames[state.contentTab]) + '</strong>';
+    var tabNames = {
+      projects: 'Projects',
+      languages: 'Languages & Stack',
+      socials: 'Socials',
+      profile: 'Site Copy & Bio',
+      tracks: 'Music Tracks'
+    };
+    breadcrumbEl.innerHTML = 'Console / Content / <strong>' + escapeHtml(tabNames[state.contentTab] || 'Projects') + '</strong>';
 
     if (state.contentTab === 'projects') {
       topbarActionSlot.innerHTML = '<button id="add-content-btn" type="button" class="btn btn-primary">New Project</button>';
       document.getElementById('add-content-btn').addEventListener('click', function () { openProjectModal(null); });
+    } else if (state.contentTab === 'languages') {
+      topbarActionSlot.innerHTML = '<button id="add-content-btn" type="button" class="btn btn-primary">New Language</button>';
+      document.getElementById('add-content-btn').addEventListener('click', function () { openLanguageModal(null); });
     } else if (state.contentTab === 'socials') {
       topbarActionSlot.innerHTML = '<button id="add-content-btn" type="button" class="btn btn-primary">New Social Link</button>';
       document.getElementById('add-content-btn').addEventListener('click', function () { openSocialModal(null); });
@@ -461,14 +473,15 @@
       topbarActionSlot.innerHTML = '<button id="add-content-btn" type="button" class="btn btn-primary">New Track</button>';
       document.getElementById('add-content-btn').addEventListener('click', function () { openTrackModal(null); });
     } else {
-      topbarActionSlot.innerHTML = '<button id="save-profile-top-btn" type="button" class="btn btn-primary">Save Profile</button>';
+      topbarActionSlot.innerHTML = '<button id="save-profile-top-btn" type="button" class="btn btn-primary">Save Site Copy</button>';
     }
 
     var tabsHtml =
-      '<div class="segmented" role="tablist" aria-label="Content categories">' +
+      '<div class="segmented" role="tablist" aria-label="Content categories" style="flex-wrap: wrap;">' +
         '<button type="button" class="seg-btn" data-ctab="projects" aria-pressed="' + (state.contentTab === 'projects') + '">Projects</button>' +
+        '<button type="button" class="seg-btn" data-ctab="languages" aria-pressed="' + (state.contentTab === 'languages') + '">Languages</button>' +
         '<button type="button" class="seg-btn" data-ctab="socials" aria-pressed="' + (state.contentTab === 'socials') + '">Socials</button>' +
-        '<button type="button" class="seg-btn" data-ctab="profile" aria-pressed="' + (state.contentTab === 'profile') + '">Bio & Profile</button>' +
+        '<button type="button" class="seg-btn" data-ctab="profile" aria-pressed="' + (state.contentTab === 'profile') + '">Site Copy &amp; Bio</button>' +
         '<button type="button" class="seg-btn" data-ctab="tracks" aria-pressed="' + (state.contentTab === 'tracks') + '">Music Tracks</button>' +
       '</div>';
 
@@ -483,9 +496,171 @@
 
     var sub = document.getElementById('content-subview');
     if (state.contentTab === 'projects') renderProjectsTable(sub);
+    else if (state.contentTab === 'languages') renderLanguagesTable(sub);
     else if (state.contentTab === 'socials') renderSocialsTable(sub);
     else if (state.contentTab === 'tracks') renderTracksTable(sub);
     else renderProfileEditor(sub);
+  }
+
+  function renderLanguagesTable(container) {
+    var languages = Array.isArray(state.siteData.languages) ? state.siteData.languages : [];
+    var q = state.searchQuery.toLowerCase();
+    var categories = ['Language', 'Framework', 'API', 'Database', 'Messaging', 'Infrastructure', 'Cloud', 'Tool'];
+
+    var filtered = languages.filter(function (l) {
+      var matchCat = state.languageCategoryFilter === 'all' || l.category === state.languageCategoryFilter;
+      var matchQ = !q ||
+        (l.name || '').toLowerCase().includes(q) ||
+        (l.category || '').toLowerCase().includes(q) ||
+        (l.icon || '').toLowerCase().includes(q);
+      return matchCat && matchQ;
+    });
+
+    var catOpts = '<option value="all">All Categories</option>' + categories.map(function (c) {
+      return '<option value="' + c + '"' + (state.languageCategoryFilter === c ? ' selected' : '') + '>' + c + '</option>';
+    }).join('');
+
+    var rows = filtered.map(function (l) {
+      var visCls = l.visible !== false ? 'status-ok' : 'status-warn';
+      return '<tr>' +
+        '<td><strong>' + escapeHtml(l.name) + '</strong></td>' +
+        '<td class="meta-inline">' + escapeHtml(l.category || 'Language') + '</td>' +
+        '<td class="mono meta-inline">' + escapeHtml(l.icon || 'dot') + '</td>' +
+        '<td><span class="status-text ' + visCls + '">' + (l.visible !== false ? 'Visible' : 'Hidden') + '</span></td>' +
+        '<td class="actions-col"><div class="row-actions">' +
+          '<button type="button" class="btn btn-sm" data-edit-lang="' + escapeHtml(l.id) + '">Edit</button>' +
+          '<button type="button" class="btn btn-sm btn-danger" data-del-lang="' + escapeHtml(l.id) + '">Delete</button>' +
+        '</div></td>' +
+      '</tr>';
+    }).join('');
+
+    container.innerHTML =
+      '<div class="panel">' +
+        '<div class="toolbar">' +
+          '<div class="search-box">' +
+            '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>' +
+            '<input id="lang-search" class="input" type="search" placeholder="Search languages or stack..." value="' + escapeHtml(state.searchQuery) + '">' +
+          '</div>' +
+          '<select id="lang-cat-filter" class="select" aria-label="Filter by category" style="width: auto; min-width: 165px;">' + catOpts + '</select>' +
+        '</div>' +
+        (rows
+          ? '<div class="table-wrap"><table><thead><tr><th>Name</th><th>Category</th><th>Icon Key</th><th>Visibility</th><th class="actions-col">Actions</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+          : '<div class="empty-state"><p>No matching languages or technologies found.</p><button id="empty-new-lang" type="button" class="btn btn-primary">New Language</button></div>') +
+      '</div>';
+
+    document.getElementById('lang-search').addEventListener('input', function (e) {
+      state.searchQuery = e.target.value;
+      renderLanguagesTable(container);
+      var el = document.getElementById('lang-search');
+      if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+    });
+
+    document.getElementById('lang-cat-filter').addEventListener('change', function (e) {
+      state.languageCategoryFilter = e.target.value;
+      renderLanguagesTable(container);
+    });
+
+    var emptyBtn = document.getElementById('empty-new-lang');
+    if (emptyBtn) emptyBtn.addEventListener('click', function () { openLanguageModal(null); });
+
+    container.querySelectorAll('[data-edit-lang]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.getAttribute('data-edit-lang');
+        var item = languages.find(function (l) { return l.id === id; });
+        if (item) openLanguageModal(item);
+      });
+    });
+
+    container.querySelectorAll('[data-del-lang]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.getAttribute('data-del-lang');
+        var item = languages.find(function (l) { return l.id === id; });
+        if (!item) return;
+        openConfirmDeleteModal('Delete Language Entry', 'Remove "' + item.name + '" from the programming languages stack?', function () {
+          return apiFetch('/api/admin/languages/' + encodeURIComponent(id), { method: 'DELETE' }).then(function () {
+            showToast('Language entry removed');
+            return loadOverviewAndEnter();
+          });
+        });
+      });
+    });
+  }
+
+  function openLanguageModal(existing) {
+    var isEdit = Boolean(existing);
+    var categories = ['Language', 'Framework', 'API', 'Database', 'Messaging', 'Infrastructure', 'Cloud', 'Tool'];
+    var catOpts = categories.map(function (c) {
+      return '<option value="' + c + '"' + (existing && existing.category === c ? ' selected' : '') + '>' + c + '</option>';
+    }).join('');
+    var iconPresets = [
+      'rust', 'go', 'python', 'typescript', 'javascript', 'c++', 'java', 'ruby',
+      'bash', 'react', 'node.js', 'graphql', 'grpc', 'postgresql', 'kafka',
+      'docker', 'redis', 'kubernetes', 'aws', 'dot'
+    ];
+    var datalistOpts = iconPresets.map(function (ic) {
+      return '<option value="' + ic + '"></option>';
+    }).join('');
+
+    openModal(
+      isEdit ? 'Edit Programming Language' : 'New Programming Language',
+      '<form id="lang-form" class="form-grid">' +
+        '<div class="field">' +
+          '<label class="field-label" for="lf-name">Name</label>' +
+          '<input id="lf-name" class="input" required maxlength="40" placeholder="TypeScript" value="' + escapeHtml(existing ? existing.name : '') + '">' +
+        '</div>' +
+        '<div class="field">' +
+          '<label class="field-label" for="lf-category">Category</label>' +
+          '<select id="lf-category" class="select">' + catOpts + '</select>' +
+        '</div>' +
+        '<div class="field form-span-2">' +
+          '<label class="field-label" for="lf-icon">Icon Key (preset or custom)</label>' +
+          '<input id="lf-icon" class="input mono" list="lang-icon-presets" maxlength="40" placeholder="typescript, rust, go, python, dot..." value="' + escapeHtml(existing ? existing.icon : '') + '">' +
+          '<datalist id="lang-icon-presets">' + datalistOpts + '</datalist>' +
+        '</div>' +
+        '<div class="field form-span-2">' +
+          '<label class="checkbox-row"><input id="lf-visible" type="checkbox"' + (!existing || existing.visible !== false ? ' checked' : '') + '> Show on public profile</label>' +
+        '</div>' +
+        '<div class="modal-footer form-span-2">' +
+          '<button type="button" class="btn" id="lf-cancel">Cancel</button>' +
+          '<button type="submit" class="btn btn-primary">' + (isEdit ? 'Save Changes' : 'Add Language') + '</button>' +
+        '</div>' +
+      '</form>'
+    );
+
+    var nameInput = document.getElementById('lf-name');
+    var iconInput = document.getElementById('lf-icon');
+    if (!isEdit && nameInput && iconInput) {
+      nameInput.addEventListener('input', function () {
+        if (!iconInput.dataset.touched) {
+          iconInput.value = nameInput.value.trim().toLowerCase();
+        }
+      });
+      iconInput.addEventListener('input', function () {
+        iconInput.dataset.touched = iconInput.value.trim() ? '1' : '';
+      });
+    }
+
+    document.getElementById('lf-cancel').addEventListener('click', closeModal);
+    document.getElementById('lang-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var nameVal = document.getElementById('lf-name').value.trim();
+      var payload = {
+        name: nameVal,
+        category: document.getElementById('lf-category').value,
+        icon: document.getElementById('lf-icon').value.trim().toLowerCase() || nameVal.toLowerCase(),
+        visible: document.getElementById('lf-visible').checked
+      };
+      var req = isEdit
+        ? apiFetch('/api/admin/languages/' + encodeURIComponent(existing.id), { method: 'PUT', body: JSON.stringify(payload) })
+        : apiFetch('/api/admin/languages', { method: 'POST', body: JSON.stringify(payload) });
+      req.then(function () {
+        closeModal();
+        showToast(isEdit ? 'Language updated' : 'Language added');
+        return loadOverviewAndEnter();
+      }).catch(function (err) {
+        showToast(err.message);
+      });
+    });
   }
 
   function renderProjectsTable(container) {
@@ -732,39 +907,161 @@
   }
 
   function renderProfileEditor(container) {
-    var p = state.siteData.profile;
-    var a = state.siteData.about;
+    var p = state.siteData.profile || {};
+    var a = state.siteData.about || {};
+    var c = state.siteData.copy || {};
+
+    var draftBlocks = Array.isArray(a.blocks) && a.blocks.length
+      ? a.blocks.map(function (b, idx) {
+          return {
+            id: b.id || ('bio_' + (idx + 1)),
+            heading: b.heading || '',
+            body: b.body || ''
+          };
+        })
+      : [
+          { id: 'bio_1', heading: a.introHeading || 'who am I', body: a.introBody || '' },
+          { id: 'bio_2', heading: a.aboutHeading || 'about me', body: a.aboutBody || '' },
+          { id: 'bio_3', heading: a.workHeading || 'what I do', body: a.workBody || '' },
+          { id: 'bio_4', heading: a.focusHeading || 'focus', body: a.focusBody || '' }
+        ];
 
     container.innerHTML =
-      '<form id="profile-form" class="panel">' +
-        '<div class="section-header">' +
-          '<div>' +
-            '<h2 class="section-title">Identity & Bio Copy</h2>' +
-            '<p class="section-desc">Changes publish live to the hero, about card, and skill tags on your profile.</p>' +
+      '<form id="profile-form" style="display: flex; flex-direction: column; gap: 20px;">' +
+        '<div class="panel">' +
+          '<div class="section-header">' +
+            '<div>' +
+              '<h2 class="section-title">Hero Identity &amp; Discord Card</h2>' +
+              '<p class="section-desc">Edit your hero display name, badge links, avatar, and Discord fallback copy.</p>' +
+            '</div>' +
+          '</div>' +
+          '<div class="form-grid">' +
+            '<div class="field"><label class="field-label" for="pr-name">Display Name</label><input id="pr-name" class="input" required maxlength="60" value="' + escapeHtml(p.displayName) + '"></div>' +
+            '<div class="field"><label class="field-label" for="pr-loc">Location</label><input id="pr-loc" class="input" maxlength="80" value="' + escapeHtml(p.location) + '"></div>' +
+            '<div class="field form-span-2"><label class="field-label" for="pr-quote">Discord Status Fallback Quote</label><input id="pr-quote" class="input" maxlength="200" value="' + escapeHtml(p.quote) + '"></div>' +
+            '<div class="field"><label class="field-label" for="pr-discord">Discord User ID (Lanyard)</label><input id="pr-discord" class="input mono" maxlength="40" value="' + escapeHtml(p.discordUserId) + '"></div>' +
+            '<div class="field"><label class="field-label" for="pr-avatar">Avatar Image Path / URL</label><input id="pr-avatar" class="input" maxlength="500" value="' + escapeHtml(p.avatarUrl) + '"></div>' +
+            '<div class="field"><label class="field-label" for="pr-badge-img">Featured Badge Image Path / URL</label><input id="pr-badge-img" class="input" maxlength="500" value="' + escapeHtml(p.featuredBadgeUrl) + '"></div>' +
+            '<div class="field"><label class="field-label" for="pr-badge-link">Featured Badge Link URL</label><input id="pr-badge-link" class="input" maxlength="500" value="' + escapeHtml(p.featuredBadgeLink) + '"></div>' +
+            '<div class="field"><label class="field-label" for="cp-discord-offline">Discord Offline Label</label><input id="cp-discord-offline" class="input" maxlength="60" value="' + escapeHtml(c.discordOfflineText || 'currently offline') + '"></div>' +
+            '<div class="field"><label class="field-label" for="cp-discord-guild">Discord Guild Tag Fallback</label><input id="cp-discord-guild" class="input" maxlength="16" value="' + escapeHtml(c.discordGuildTag || '7e') + '"></div>' +
           '</div>' +
         '</div>' +
-        '<div class="form-grid">' +
-          '<div class="field"><label class="field-label" for="pr-name">Display Name</label><input id="pr-name" class="input" required value="' + escapeHtml(p.displayName) + '"></div>' +
-          '<div class="field"><label class="field-label" for="pr-loc">Location</label><input id="pr-loc" class="input" value="' + escapeHtml(p.location) + '"></div>' +
-          '<div class="field form-span-2"><label class="field-label" for="pr-quote">Quote Line</label><input id="pr-quote" class="input" value="' + escapeHtml(p.quote) + '"></div>' +
-          '<div class="field"><label class="field-label" for="pr-discord">Discord User ID (Lanyard)</label><input id="pr-discord" class="input mono" value="' + escapeHtml(p.discordUserId) + '"></div>' +
-          '<div class="field"><label class="field-label" for="pr-avatar">Avatar Image Path / URL</label><input id="pr-avatar" class="input" value="' + escapeHtml(p.avatarUrl) + '"></div>' +
-          '<div class="field"><label class="field-label" for="ab-intro-h">Section 1 Heading</label><input id="ab-intro-h" class="input" value="' + escapeHtml(a.introHeading) + '"></div>' +
-          '<div class="field"><label class="field-label" for="ab-intro-b">Section 1 Copy</label><input id="ab-intro-b" class="input" value="' + escapeHtml(a.introBody) + '"></div>' +
-          '<div class="field"><label class="field-label" for="ab-about-h">Section 2 Heading</label><input id="ab-about-h" class="input" value="' + escapeHtml(a.aboutHeading) + '"></div>' +
-          '<div class="field"><label class="field-label" for="ab-about-b">Section 2 Copy</label><input id="ab-about-b" class="input" value="' + escapeHtml(a.aboutBody) + '"></div>' +
-          '<div class="field"><label class="field-label" for="ab-work-h">Section 3 Heading</label><input id="ab-work-h" class="input" value="' + escapeHtml(a.workHeading) + '"></div>' +
-          '<div class="field"><label class="field-label" for="ab-work-b">Section 3 Copy</label><input id="ab-work-b" class="input" value="' + escapeHtml(a.workBody) + '"></div>' +
-          '<div class="field"><label class="field-label" for="ab-focus-h">Section 4 Heading</label><input id="ab-focus-h" class="input" value="' + escapeHtml(a.focusHeading) + '"></div>' +
-          '<div class="field"><label class="field-label" for="ab-focus-b">Section 4 Copy</label><input id="ab-focus-b" class="input" value="' + escapeHtml(a.focusBody) + '"></div>' +
-          '<div class="field form-span-2"><label class="field-label" for="ab-skills">Skills Stack (comma separated)</label><input id="ab-skills" class="input" value="' + escapeHtml((a.skills || []).join(', ')) + '"></div>' +
+
+        '<div class="panel">' +
+          '<div class="section-header">' +
+            '<div>' +
+              '<h2 class="section-title">About Bio Blocks</h2>' +
+              '<p class="section-desc">Add, edit, or remove any heading and text block displayed in the About card.</p>' +
+            '</div>' +
+            '<button id="add-bio-block-btn" type="button" class="btn btn-sm">Add Bio Block</button>' +
+          '</div>' +
+          '<div id="bio-blocks-list" style="display: flex; flex-direction: column; gap: 14px;"></div>' +
         '</div>' +
-        '<div style="margin-top: 20px; display: flex; justify-content: flex-end;">' +
-          '<button type="submit" class="btn btn-primary">Save Profile Changes</button>' +
+
+        '<div class="panel">' +
+          '<div class="section-header">' +
+            '<div>' +
+              '<h2 class="section-title">Website Section Text &amp; Labels</h2>' +
+              '<p class="section-desc">Customize section headings, subtitles, counter labels, project link text, and audio panel labels.</p>' +
+            '</div>' +
+          '</div>' +
+          '<div class="form-grid">' +
+            '<div class="field"><label class="field-label" for="cp-views-label">Views Counter Suffix</label><input id="cp-views-label" class="input" maxlength="40" value="' + escapeHtml(c.viewsLabel || 'views') + '"></div>' +
+            '<div class="field"><label class="field-label" for="cp-views-tooltip">Views Badge Tooltip</label><input id="cp-views-tooltip" class="input" maxlength="60" value="' + escapeHtml(c.viewsTooltip || 'Profile Views') + '"></div>' +
+            '<div class="field"><label class="field-label" for="cp-scroll-prompt">Scroll Indicator Text</label><input id="cp-scroll-prompt" class="input" maxlength="60" value="' + escapeHtml(c.scrollPrompt || 'Scroll for more') + '"></div>' +
+            '<div class="field"><label class="field-label" for="cp-proj-cta">Project Card Link Label</label><input id="cp-proj-cta" class="input" maxlength="40" value="' + escapeHtml(c.projectLinkLabel || 'View Source') + '"></div>' +
+            '<div class="field"><label class="field-label" for="cp-soc-heading">Socials Section Heading</label><input id="cp-soc-heading" class="input" maxlength="60" value="' + escapeHtml(c.socialsHeading || 'socials') + '"></div>' +
+            '<div class="field"><label class="field-label" for="cp-soc-subtitle">Socials Section Subtitle</label><input id="cp-soc-subtitle" class="input" maxlength="200" value="' + escapeHtml(c.socialsSubtitle || '') + '"></div>' +
+            '<div class="field"><label class="field-label" for="cp-proj-heading">Projects Section Heading</label><input id="cp-proj-heading" class="input" maxlength="60" value="' + escapeHtml(c.projectsHeading || 'projects') + '"></div>' +
+            '<div class="field"><label class="field-label" for="cp-proj-subtitle">Projects Section Subtitle</label><input id="cp-proj-subtitle" class="input" maxlength="200" value="' + escapeHtml(c.projectsSubtitle || '') + '"></div>' +
+            '<div class="field"><label class="field-label" for="cp-audio-title">Music Panel Title</label><input id="cp-audio-title" class="input" maxlength="50" value="' + escapeHtml(c.audioPanelTitle || 'Audio Controller') + '"></div>' +
+            '<div class="field"><label class="field-label" for="cp-audio-badge">Music Random Badge Text</label><input id="cp-audio-badge" class="input" maxlength="30" value="' + escapeHtml(c.audioRandomBadge || 'Random On') + '"></div>' +
+          '</div>' +
+          '<div style="margin-top: 20px; display: flex; justify-content: flex-end;">' +
+            '<button type="submit" class="btn btn-primary">Save All Website Text &amp; Bio</button>' +
+          '</div>' +
         '</div>' +
       '</form>';
 
+    var bioListEl = document.getElementById('bio-blocks-list');
+
+    function renderBioBlocks() {
+      if (!bioListEl) return;
+      if (!draftBlocks.length) {
+        bioListEl.innerHTML = '<div class="empty-state" style="padding: 20px;"><p>No bio blocks yet. Add a block to display content in About.</p></div>';
+        return;
+      }
+      bioListEl.innerHTML = draftBlocks.map(function (b, idx) {
+        return '<div class="bio-block-card" data-bio-idx="' + idx + '" style="border: 1px solid var(--border); border-radius: 8px; padding: 14px; background: var(--bg);">' +
+          '<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">' +
+            '<span class="meta-inline mono">Block ' + (idx + 1) + '</span>' +
+            '<button type="button" class="btn btn-sm btn-danger" data-rem-bio="' + idx + '">Remove</button>' +
+          '</div>' +
+          '<div class="form-grid">' +
+            '<div class="field">' +
+              '<label class="field-label" for="bio-h-' + idx + '">Heading</label>' +
+              '<input id="bio-h-' + idx + '" class="input" data-bio-h="' + idx + '" maxlength="60" placeholder="who am I" value="' + escapeHtml(b.heading) + '">' +
+            '</div>' +
+            '<div class="field">' +
+              '<label class="field-label" for="bio-b-' + idx + '">Body Text</label>' +
+              '<input id="bio-b-' + idx + '" class="input" data-bio-b="' + idx + '" maxlength="400" placeholder="Description text..." value="' + escapeHtml(b.body) + '">' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+
+      bioListEl.querySelectorAll('[data-bio-h]').forEach(function (inp) {
+        inp.addEventListener('input', function () {
+          var i = Number(inp.getAttribute('data-bio-h'));
+          if (draftBlocks[i]) draftBlocks[i].heading = inp.value;
+        });
+      });
+
+      bioListEl.querySelectorAll('[data-bio-b]').forEach(function (inp) {
+        inp.addEventListener('input', function () {
+          var i = Number(inp.getAttribute('data-bio-b'));
+          if (draftBlocks[i]) draftBlocks[i].body = inp.value;
+        });
+      });
+
+      bioListEl.querySelectorAll('[data-rem-bio]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var i = Number(btn.getAttribute('data-rem-bio'));
+          draftBlocks.splice(i, 1);
+          renderBioBlocks();
+        });
+      });
+    }
+
+    renderBioBlocks();
+
+    document.getElementById('add-bio-block-btn').addEventListener('click', function () {
+      if (draftBlocks.length >= 12) {
+        showToast('Maximum of 12 bio blocks reached.');
+        return;
+      }
+      draftBlocks.push({
+        id: 'bio_' + Date.now().toString(36),
+        heading: '',
+        body: ''
+      });
+      renderBioBlocks();
+      var newHeading = document.getElementById('bio-h-' + (draftBlocks.length - 1));
+      if (newHeading) newHeading.focus();
+    });
+
     var submitProfile = function () {
+      var cleanBlocks = draftBlocks
+        .map(function (b, idx) {
+          return {
+            id: b.id || ('bio_' + (idx + 1)),
+            heading: String(b.heading || '').trim(),
+            body: String(b.body || '').trim()
+          };
+        })
+        .filter(function (b) { return b.heading || b.body; });
+
       var payload = {
         profile: {
           displayName: document.getElementById('pr-name').value.trim(),
@@ -772,24 +1069,31 @@
           quote: document.getElementById('pr-quote').value.trim(),
           discordUserId: document.getElementById('pr-discord').value.trim(),
           avatarUrl: document.getElementById('pr-avatar').value.trim(),
-          featuredBadgeUrl: p.featuredBadgeUrl,
-          featuredBadgeLink: p.featuredBadgeLink
+          featuredBadgeUrl: document.getElementById('pr-badge-img').value.trim(),
+          featuredBadgeLink: document.getElementById('pr-badge-link').value.trim()
         },
         about: {
-          introHeading: document.getElementById('ab-intro-h').value.trim(),
-          introBody: document.getElementById('ab-intro-b').value.trim(),
-          aboutHeading: document.getElementById('ab-about-h').value.trim(),
-          aboutBody: document.getElementById('ab-about-b').value.trim(),
-          workHeading: document.getElementById('ab-work-h').value.trim(),
-          workBody: document.getElementById('ab-work-b').value.trim(),
-          focusHeading: document.getElementById('ab-focus-h').value.trim(),
-          focusBody: document.getElementById('ab-focus-b').value.trim(),
-          skills: document.getElementById('ab-skills').value
+          blocks: cleanBlocks
+        },
+        copy: {
+          viewsLabel: document.getElementById('cp-views-label').value.trim(),
+          viewsTooltip: document.getElementById('cp-views-tooltip').value.trim(),
+          scrollPrompt: document.getElementById('cp-scroll-prompt').value.trim(),
+          socialsHeading: document.getElementById('cp-soc-heading').value.trim(),
+          socialsSubtitle: document.getElementById('cp-soc-subtitle').value.trim(),
+          projectsHeading: document.getElementById('cp-proj-heading').value.trim(),
+          projectsSubtitle: document.getElementById('cp-proj-subtitle').value.trim(),
+          projectLinkLabel: document.getElementById('cp-proj-cta').value.trim(),
+          audioPanelTitle: document.getElementById('cp-audio-title').value.trim(),
+          audioRandomBadge: document.getElementById('cp-audio-badge').value.trim(),
+          discordOfflineText: document.getElementById('cp-discord-offline').value.trim(),
+          discordGuildTag: document.getElementById('cp-discord-guild').value.trim()
         }
       };
+
       apiFetch('/api/admin/profile', { method: 'PUT', body: JSON.stringify(payload) })
         .then(function () {
-          showToast('Profile content saved');
+          showToast('Website text, bio & profile saved');
           return loadOverviewAndEnter();
         })
         .catch(function (err) {

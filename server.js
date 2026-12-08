@@ -99,7 +99,64 @@ function createDefaultSiteData() {
       workBody: 'Parsing, normalizing, and indexing raw data for fast search and retrieval.',
       focusHeading: 'focus',
       focusBody: 'Concurrency, worker queues, and database performance.',
-      skills: ['Rust', 'Go', 'Python', 'PostgreSQL', 'Docker', 'Redis', 'Kubernetes', 'AWS']
+      blocks: [
+        { id: 'bio_1', heading: 'who am I', body: 'Backend engineer based in Toronto.' },
+        {
+          id: 'bio_2',
+          heading: 'about me',
+          body: 'Developing custom APIs, workflow automation, and internal tooling in Rust, Go, and Python.'
+        },
+        {
+          id: 'bio_3',
+          heading: 'what I do',
+          body: 'Parsing, normalizing, and indexing raw data for fast search and retrieval.'
+        },
+        {
+          id: 'bio_4',
+          heading: 'focus',
+          body: 'Concurrency, worker queues, and database performance.'
+        }
+      ],
+      skills: [
+        'Rust',
+        'Go',
+        'Python',
+        'GraphQL',
+        'gRPC',
+        'PostgreSQL',
+        'Kafka',
+        'Docker',
+        'Redis',
+        'Kubernetes',
+        'AWS'
+      ]
+    },
+    languages: [
+      { id: 'lang_rust', name: 'Rust', category: 'Language', icon: 'rust', visible: true },
+      { id: 'lang_go', name: 'Go', category: 'Language', icon: 'go', visible: true },
+      { id: 'lang_python', name: 'Python', category: 'Language', icon: 'python', visible: true },
+      { id: 'lang_graphql', name: 'GraphQL', category: 'API', icon: 'graphql', visible: true },
+      { id: 'lang_grpc', name: 'gRPC', category: 'API', icon: 'grpc', visible: true },
+      { id: 'lang_postgres', name: 'PostgreSQL', category: 'Database', icon: 'postgresql', visible: true },
+      { id: 'lang_kafka', name: 'Kafka', category: 'Messaging', icon: 'kafka', visible: true },
+      { id: 'lang_docker', name: 'Docker', category: 'Infrastructure', icon: 'docker', visible: true },
+      { id: 'lang_redis', name: 'Redis', category: 'Database', icon: 'redis', visible: true },
+      { id: 'lang_k8s', name: 'Kubernetes', category: 'Infrastructure', icon: 'kubernetes', visible: true },
+      { id: 'lang_aws', name: 'AWS', category: 'Cloud', icon: 'aws', visible: true }
+    ],
+    copy: {
+      viewsLabel: 'views',
+      viewsTooltip: 'Profile Views',
+      scrollPrompt: 'Scroll for more',
+      socialsHeading: 'socials',
+      socialsSubtitle: 'Connect across platforms and repositories.',
+      projectsHeading: 'projects',
+      projectsSubtitle: 'High-performance infrastructure and backend systems.',
+      projectLinkLabel: 'View Source',
+      audioPanelTitle: 'Audio Controller',
+      audioRandomBadge: 'Random On',
+      discordOfflineText: 'currently offline',
+      discordGuildTag: '7e'
     },
     socials: [
       {
@@ -284,13 +341,28 @@ function loadSiteData() {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     if (fs.existsSync(SITE_DATA_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(SITE_DATA_FILE, 'utf8'));
+      const aboutMerged = {
+        ...defaults.about,
+        ...(parsed.about || {}),
+        skills: Array.isArray(parsed.about?.skills) ? parsed.about.skills : defaults.about.skills
+      };
+      if (!Array.isArray(aboutMerged.blocks)) {
+        aboutMerged.blocks = [
+          { id: 'bio_1', heading: aboutMerged.introHeading, body: aboutMerged.introBody },
+          { id: 'bio_2', heading: aboutMerged.aboutHeading, body: aboutMerged.aboutBody },
+          { id: 'bio_3', heading: aboutMerged.workHeading, body: aboutMerged.workBody },
+          { id: 'bio_4', heading: aboutMerged.focusHeading, body: aboutMerged.focusBody }
+        ].filter((b) => b.heading || b.body);
+      }
+      let languagesMerged = Array.isArray(parsed.languages) ? parsed.languages : null;
+      if (!languagesMerged) {
+        languagesMerged = defaults.languages;
+      }
       return {
         profile: { ...defaults.profile, ...(parsed.profile || {}) },
-        about: {
-          ...defaults.about,
-          ...(parsed.about || {}),
-          skills: Array.isArray(parsed.about?.skills) ? parsed.about.skills : defaults.about.skills
-        },
+        about: aboutMerged,
+        languages: languagesMerged,
+        copy: { ...defaults.copy, ...(parsed.copy || {}) },
         socials: Array.isArray(parsed.socials) ? parsed.socials : defaults.socials,
         projects: Array.isArray(parsed.projects) ? parsed.projects : defaults.projects,
         tracks: Array.isArray(parsed.tracks) ? parsed.tracks : defaults.tracks,
@@ -749,6 +821,8 @@ app.get('/api/site', (req, res) => {
   res.json({
     profile: siteData.profile,
     about: siteData.about,
+    languages: (siteData.languages || []).filter((l) => l.visible !== false),
+    copy: siteData.copy,
     socials: siteData.socials.filter((s) => s.visible !== false),
     projects: siteData.projects.filter((p) => p.status !== 'Draft'),
     tracks: siteData.tracks.filter((t) => t.enabled !== false),
@@ -924,6 +998,7 @@ app.put('/api/admin/profile', requireAdminAuth, async (req, res) => {
   const body = req.body || {};
   const profileIn = body.profile || {};
   const aboutIn = body.about || {};
+  const copyIn = body.copy || {};
 
   const displayName = sanitizeText(profileIn.displayName, 60);
   if (!displayName) {
@@ -944,33 +1019,138 @@ app.put('/api/admin/profile', requireAdminAuth, async (req, res) => {
     featuredBadgeLink: featuredBadgeLink || siteData.profile.featuredBadgeLink
   };
 
+  let blocks = siteData.about.blocks || [];
+  if (Array.isArray(aboutIn.blocks)) {
+    blocks = aboutIn.blocks
+      .map((b, i) => ({
+        id: sanitizeText(b?.id, 40) || `bio_${i + 1}`,
+        heading: sanitizeText(b?.heading, 60),
+        body: sanitizeText(b?.body, 400)
+      }))
+      .filter((b) => b.heading || b.body)
+      .slice(0, 12);
+  } else {
+    blocks = [
+      { id: 'bio_1', heading: sanitizeText(aboutIn.introHeading, 40) || 'who am I', body: sanitizeText(aboutIn.introBody, 280) },
+      { id: 'bio_2', heading: sanitizeText(aboutIn.aboutHeading, 40) || 'about me', body: sanitizeText(aboutIn.aboutBody, 400) },
+      { id: 'bio_3', heading: sanitizeText(aboutIn.workHeading, 40) || 'what I do', body: sanitizeText(aboutIn.workBody, 280) },
+      { id: 'bio_4', heading: sanitizeText(aboutIn.focusHeading, 40) || 'focus', body: sanitizeText(aboutIn.focusBody, 280) }
+    ].filter((b) => b.heading || b.body);
+  }
+
   const skillsRaw = Array.isArray(aboutIn.skills)
     ? aboutIn.skills
     : typeof aboutIn.skills === 'string'
       ? aboutIn.skills.split(',')
-      : siteData.about.skills;
+      : (siteData.languages || []).filter((l) => l.visible !== false).map((l) => l.name);
 
   const cleanSkills = skillsRaw
     .map((s) => sanitizeText(String(s), 40))
     .filter(Boolean)
-    .slice(0, 24);
+    .slice(0, 32);
 
   siteData.about = {
-    introHeading: sanitizeText(aboutIn.introHeading, 40) || 'who am I',
-    introBody: sanitizeText(aboutIn.introBody, 280),
-    aboutHeading: sanitizeText(aboutIn.aboutHeading, 40) || 'about me',
-    aboutBody: sanitizeText(aboutIn.aboutBody, 400),
-    workHeading: sanitizeText(aboutIn.workHeading, 40) || 'what I do',
-    workBody: sanitizeText(aboutIn.workBody, 280),
-    focusHeading: sanitizeText(aboutIn.focusHeading, 40) || 'focus',
-    focusBody: sanitizeText(aboutIn.focusBody, 280),
+    introHeading: blocks[0]?.heading || 'who am I',
+    introBody: blocks[0]?.body || '',
+    aboutHeading: blocks[1]?.heading || 'about me',
+    aboutBody: blocks[1]?.body || '',
+    workHeading: blocks[2]?.heading || 'what I do',
+    workBody: blocks[2]?.body || '',
+    focusHeading: blocks[3]?.heading || 'focus',
+    focusBody: blocks[3]?.body || '',
+    blocks,
     skills: cleanSkills
   };
 
-  addActivity('content.updated', 'profile-bio', `Updated profile & bio for ${siteData.profile.displayName}`);
+  if (body.copy) {
+    siteData.copy = {
+      viewsLabel: sanitizeText(copyIn.viewsLabel, 40) || 'views',
+      viewsTooltip: sanitizeText(copyIn.viewsTooltip, 60) || 'Profile Views',
+      scrollPrompt: sanitizeText(copyIn.scrollPrompt, 60) || 'Scroll for more',
+      socialsHeading: sanitizeText(copyIn.socialsHeading, 60) || 'socials',
+      socialsSubtitle: sanitizeText(copyIn.socialsSubtitle, 200) || '',
+      projectsHeading: sanitizeText(copyIn.projectsHeading, 60) || 'projects',
+      projectsSubtitle: sanitizeText(copyIn.projectsSubtitle, 200) || '',
+      projectLinkLabel: sanitizeText(copyIn.projectLinkLabel, 40) || 'View Source',
+      audioPanelTitle: sanitizeText(copyIn.audioPanelTitle, 50) || 'Audio Controller',
+      audioRandomBadge: sanitizeText(copyIn.audioRandomBadge, 30) || 'Random On',
+      discordOfflineText: sanitizeText(copyIn.discordOfflineText, 60) || 'currently offline',
+      discordGuildTag: sanitizeText(copyIn.discordGuildTag, 16) || '7e'
+    };
+  }
+
+  addActivity('content.updated', 'site-copy-bio', `Updated website copy & bio for ${siteData.profile.displayName}`);
   await persistSiteData();
-  dispatchWebhookEvent('content.updated', { section: 'profile', profile: siteData.profile });
-  res.json({ profile: siteData.profile, about: siteData.about });
+  dispatchWebhookEvent('content.updated', { section: 'profile', profile: siteData.profile, copy: siteData.copy });
+  res.json({ profile: siteData.profile, about: siteData.about, copy: siteData.copy });
+});
+
+// Programming Languages & Stack CRUD
+const ALLOWED_LANG_CATEGORIES = new Set(['Language', 'Framework', 'API', 'Database', 'Messaging', 'Infrastructure', 'Cloud', 'Tool']);
+
+function syncSkillsFromLanguages() {
+  siteData.about.skills = siteData.languages.filter((l) => l.visible !== false).map((l) => l.name);
+}
+
+app.post('/api/admin/languages', requireAdminAuth, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const name = sanitizeText(req.body?.name, 40);
+  const category = ALLOWED_LANG_CATEGORIES.has(req.body?.category) ? req.body.category : 'Language';
+  const icon = sanitizeText(req.body?.icon, 40).toLowerCase() || name.toLowerCase();
+  const visible = req.body?.visible !== false;
+
+  if (!name) {
+    return res.status(400).json({ error: 'Language or technology name is required.' });
+  }
+
+  const language = {
+    id: `lang_${crypto.randomBytes(5).toString('hex')}`,
+    name,
+    category,
+    icon,
+    visible
+  };
+  siteData.languages.push(language);
+  syncSkillsFromLanguages();
+  addActivity('language.created', language.id, `Added programming language "${language.name}"`);
+  await persistSiteData();
+  dispatchWebhookEvent('content.updated', { section: 'languages', action: 'create', item: language });
+  res.status(201).json({ language });
+});
+
+app.put('/api/admin/languages/:id', requireAdminAuth, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const idx = siteData.languages.findIndex((l) => l.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ error: 'Language entry not found.' });
+
+  const name = sanitizeText(req.body?.name, 40);
+  const category = ALLOWED_LANG_CATEGORIES.has(req.body?.category) ? req.body.category : siteData.languages[idx].category;
+  const icon = sanitizeText(req.body?.icon, 40).toLowerCase() || name.toLowerCase();
+  const visible = req.body?.visible !== false;
+
+  if (!name) {
+    return res.status(400).json({ error: 'Language or technology name is required.' });
+  }
+
+  siteData.languages[idx] = { ...siteData.languages[idx], name, category, icon, visible };
+  syncSkillsFromLanguages();
+  addActivity('language.updated', req.params.id, `Updated programming language "${name}"`);
+  await persistSiteData();
+  dispatchWebhookEvent('content.updated', { section: 'languages', action: 'update', item: siteData.languages[idx] });
+  res.json({ language: siteData.languages[idx] });
+});
+
+app.delete('/api/admin/languages/:id', requireAdminAuth, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const idx = siteData.languages.findIndex((l) => l.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ error: 'Language entry not found.' });
+
+  const [removed] = siteData.languages.splice(idx, 1);
+  syncSkillsFromLanguages();
+  addActivity('language.deleted', req.params.id, `Removed programming language "${removed.name}"`);
+  await persistSiteData();
+  dispatchWebhookEvent('content.updated', { section: 'languages', action: 'delete', id: removed.id });
+  res.json({ deleted: true, id: removed.id });
 });
 
 // Projects CRUD
@@ -1348,6 +1528,8 @@ app.get('/api/admin/export', requireAdminAuth, (req, res) => {
     views: currentViews,
     profile: siteData.profile,
     about: siteData.about,
+    languages: siteData.languages,
+    copy: siteData.copy,
     socials: siteData.socials,
     projects: siteData.projects,
     tracks: siteData.tracks,
@@ -1383,7 +1565,12 @@ app.get('/api/admin/openapi.json', requireAdminAuth, (req, res) => {
         post: { summary: 'Increment profile views', security: [] }
       },
       '/api/admin/overview': { get: { summary: 'Fetch full admin dashboard state' } },
-      '/api/admin/profile': { put: { summary: 'Update profile and about content' } },
+      '/api/admin/profile': { put: { summary: 'Update profile, bio blocks, and all website copy' } },
+      '/api/admin/languages': { post: { summary: 'Add a programming language or stack item' } },
+      '/api/admin/languages/{id}': {
+        put: { summary: 'Update a programming language or stack item' },
+        delete: { summary: 'Delete a programming language or stack item' }
+      },
       '/api/admin/projects': { post: { summary: 'Create a project' } },
       '/api/admin/projects/{id}': {
         put: { summary: 'Update a project' },

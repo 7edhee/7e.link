@@ -730,6 +730,8 @@
       }
       .topbar {
         padding: 0 16px;
+        gap: 12px;
+        height: 56px;
       }
       .content-viewport {
         padding: 20px 16px 48px;
@@ -739,6 +741,30 @@
       }
       .form-span-2 {
         grid-column: span 1;
+      }
+      .btn, .nav-btn, .seg-btn, .input, .select {
+        min-height: 44px;
+      }
+      .btn-sm {
+        min-height: 38px;
+      }
+      .modal-card {
+        padding: 18px;
+        max-height: calc(100dvh - 32px);
+      }
+    }
+
+    @media (max-width: 520px) {
+      .kpi-grid {
+        grid-template-columns: 1fr;
+      }
+      .vault-card {
+        padding: 22px 18px;
+      }
+      .endpoint-row {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
       }
     }
 

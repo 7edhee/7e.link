@@ -157,6 +157,10 @@
 
     function renderTracklist() {
       if (!tracklistEl) { return; }
+      var tracklistCountEl = tracklistEl.previousElementSibling ? tracklistEl.previousElementSibling.querySelector('span') : null;
+      if (tracklistCountEl) {
+        tracklistCountEl.textContent = 'Tracklist (' + SONGS.length + (SONGS.length === 1 ? ' Song)' : ' Songs)');
+      }
       tracklistEl.innerHTML = '';
       SONGS.forEach(function (song, idx) {
         var item = document.createElement('div');
@@ -628,8 +632,41 @@
 
     // ---- Dynamic Hydration from Admin Store (/api/site) ----
     var LANYARD_URL = 'https://api.lanyard.rest/v1/users/1143526996870180904';
+    var siteCopy = {
+      viewsLabel: 'views',
+      viewsTooltip: 'Profile Views',
+      scrollPrompt: 'Scroll for more',
+      socialsHeading: 'socials',
+      socialsSubtitle: 'Connect across platforms and repositories.',
+      projectsHeading: 'projects',
+      projectsSubtitle: 'High-performance infrastructure and backend systems.',
+      projectLinkLabel: 'View Source',
+      audioPanelTitle: 'Audio Controller',
+      audioRandomBadge: 'Random On',
+      discordOfflineText: 'currently offline',
+      discordGuildTag: '7e'
+    };
+    var lanyardLoadedOnce = false;
+    var lastViewsTooltipText = 'Profile Views';
 
-    // Cache initial skill icon SVGs so existing icons stay crisp while new skills work seamlessly
+    var BUILTIN_LANGUAGE_ICONS = {
+      typescript: '<svg class="GUNS__55-8b362b41-7e82c10b-7570fbe6" role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="fill: currentcolor;"><path d="M1.125 0C.502 0 0 .502 0 1.125v21.75C0 23.498.502 24 1.125 24h21.75c.623 0 1.125-.502 1.125-1.125V1.125C24 .502 23.498 0 22.875 0zm17.363 9.75c.612 0 1.154.037 1.627.111a6.38 6.38 0 0 1 1.306.34v2.458a3.95 3.95 0 0 0-.643-.361 5.093 5.093 0 0 0-.717-.26 5.453 5.453 0 0 0-1.426-.2c-.3 0-.573.028-.819.086a2.1 2.1 0 0 0-.623.242c-.17.104-.3.229-.393.374a.888.888 0 0 0-.14.49c0 .196.053.373.156.529.104.156.252.304.443.444s.423.276.696.41c.273.135.582.274.926.416.47.197.892.407 1.266.628.374.222.695.473.963.753.268.279.472.598.614.957.142.359.214.776.214 1.253 0 .657-.125 1.21-.373 1.656a3.033 3.033 0 0 1-1.012 1.085 4.38 4.38 0 0 1-1.487.596c-.566.12-1.163.18-1.79.18a9.916 9.916 0 0 1-1.84-.164 5.544 5.544 0 0 1-1.512-.493v-2.63c.502.38 1.045.676 1.628.886.583.21 1.132.315 1.648.315.324 0 .61-.027.858-.081.248-.055.456-.135.623-.24a1.05 1.05 0 0 0 .375-.387.984.984 0 0 0 .124-.503c0-.213-.06-.403-.18-.57a1.93 1.93 0 0 0-.496-.464 4.822 4.822 0 0 0-.744-.395c-.284-.122-.587-.246-.911-.373a8.88 8.88 0 0 1-1.229-.596 4.444 4.444 0 0 1-.942-.733 3.09 3.09 0 0 1-.606-.928 3.248 3.248 0 0 1-.213-1.22c0-.617.12-1.15.36-1.598.24-.448.567-.817.98-1.108.414-.29.898-.506 1.454-.648.555-.142 1.153-.213 1.794-.213m-4.12 2.419H11v10.024H8.31V12.17H4.946V9.97h9.422z"/></svg>',
+      javascript: '<svg class="GUNS__55-8b362b41-7e82c10b-7570fbe6" role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="fill: currentcolor;"><path d="M0 0h24v24H0V0zm22.034 18.276c-.175-1.095-.888-2.015-3.003-2.873-.736-.345-1.554-.585-1.797-1.14-.091-.33-.105-.51-.046-.705.15-.646.915-.84 1.515-.66.39.12.75.42.976.9 1.034-.676 1.034-.676 1.755-1.125-.27-.42-.404-.601-.586-.78-.63-.705-1.469-1.065-2.834-1.034l-.705.089c-.676.165-1.32.525-1.71 1.005-1.14 1.291-.811 3.541.569 4.471 1.365 1.02 3.361 1.244 3.616 2.205.24 1.17-.87 1.545-1.966 1.41-.811-.18-1.26-.586-1.755-1.336l-1.83 1.051c.21.48.45.689.81 1.109 1.74 1.756 6.09 1.666 6.871-1.004.029-.09.24-.705.074-1.65l.046.067zm-8.983-7.245h-2.248c0 1.938-.009 3.864-.009 5.805 0 1.232.063 2.363-.138 2.711-.33.689-1.18.601-1.566.48-.396-.196-.597-.466-.83-.855-.063-.105-.11-.196-.127-.196l-1.825 1.125c.305.63.75 1.172 1.324 1.517.855.51 2.004.675 3.207.405.783-.226 1.458-.691 1.811-1.411.51-.93.402-2.07.397-3.346.012-2.054 0-4.109 0-6.179l.004-.056z"/></svg>',
+      'c++': '<svg class="GUNS__55-8b362b41-7e82c10b-7570fbe6" role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="fill: currentcolor;"><path d="M22.394 6c-.167-.29-.398-.543-.652-.69L12.926.22c-.509-.294-1.34-.294-1.848 0L2.26 5.31c-.508.293-.923 1.013-.923 1.6v10.18c0 .294.104.62.271.91.167.29.398.543.652.69l8.816 5.09c.508.293 1.34.293 1.848 0l8.816-5.09c.254-.147.485-.4.652-.69.167-.29.27-.616.27-.91V6.91c.003-.294-.1-.62-.268-.91zM12 19.11c-3.92 0-7.109-3.19-7.109-7.11 0-3.92 3.19-7.11 7.11-7.11 2.52 0 4.863 1.337 6.135 3.504l-3.077 1.778A3.553 3.553 0 0 0 12 8.445c-1.96 0-3.555 1.595-3.555 3.555s1.595 3.555 3.555 3.555a3.552 3.552 0 0 0 3.06-1.744l3.08 1.773A7.102 7.102 0 0 1 12 19.11zm5.792-6.517h-.79v.79h-.79v-.79h-.79v-.79h.79v-.79h.79v.79h.79zm3.556 0h-.79v.79h-.79v-.79h-.79v-.79h.79v-.79h.79v.79h.79z"/></svg>',
+      cpp: '<svg class="GUNS__55-8b362b41-7e82c10b-7570fbe6" role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="fill: currentcolor;"><path d="M22.394 6c-.167-.29-.398-.543-.652-.69L12.926.22c-.509-.294-1.34-.294-1.848 0L2.26 5.31c-.508.293-.923 1.013-.923 1.6v10.18c0 .294.104.62.271.91.167.29.398.543.652.69l8.816 5.09c.508.293 1.34.293 1.848 0l8.816-5.09c.254-.147.485-.4.652-.69.167-.29.27-.616.27-.91V6.91c.003-.294-.1-.62-.268-.91zM12 19.11c-3.92 0-7.109-3.19-7.109-7.11 0-3.92 3.19-7.11 7.11-7.11 2.52 0 4.863 1.337 6.135 3.504l-3.077 1.778A3.553 3.553 0 0 0 12 8.445c-1.96 0-3.555 1.595-3.555 3.555s1.595 3.555 3.555 3.555a3.552 3.552 0 0 0 3.06-1.744l3.08 1.773A7.102 7.102 0 0 1 12 19.11zm5.792-6.517h-.79v.79h-.79v-.79h-.79v-.79h.79v-.79h.79v.79h.79zm3.556 0h-.79v.79h-.79v-.79h-.79v-.79h.79v-.79h.79v.79h.79z"/></svg>',
+      react: '<svg class="GUNS__55-8b362b41-7e82c10b-7570fbe6" role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="fill: currentcolor;"><path d="M12 10.11c1.03 0 1.87.84 1.87 1.89 0 1-.84 1.85-1.87 1.85S10.13 13 10.13 12c0-1.05.84-1.89 1.87-1.89M7.37 20c.63.38 2.01-.2 3.6-1.7-.52-.59-1.03-1.23-1.51-1.9a22.7 22.7 0 0 1-2.4-.36c-.51 2.14-.32 3.61.31 3.96m.71-5.74l-.29-.51c-.11.29-.22.58-.29.86.27.06.57.11.88.16l-.3-.51m6.54-.76l.81-1.5-.81-1.5c-.3-.53-.62-1-.91-1.47C13.17 9 12.6 9 12 9c-.6 0-1.17 0-1.71.03-.29.47-.61.94-.91 1.47L8.57 12l.81 1.5c.3.53.62 1 .91 1.47.54.03 1.11.03 1.71.03.6 0 1.17 0 1.71-.03.29-.47.61-.94.91-1.47M12 6.78c-.19.22-.39.45-.59.72h1.18c-.2-.27-.4-.5-.59-.72m0 10.44c.19-.22.39-.45.59-.72h-1.18c.2.27.4.5.59.72M16.62 4c-.62-.38-2 .2-3.59 1.7.52.59 1.03 1.23 1.51 1.9.82.08 1.63.2 2.4.36.51-2.14.32-3.61-.32-3.96m-.7 5.74l.29.51c.11-.29.22-.58.29-.86-.27-.06-.57-.11-.88-.16l.3.51m1.45-7.05c1.47.84 1.63 3.05 1.01 5.63 2.54.75 4.37 1.99 4.37 3.68s-1.83 2.93-4.37 3.68c.62 2.58.46 4.79-1.01 5.63-1.46.84-3.45-.12-5.37-1.95-1.92 1.83-3.91 2.79-5.38 1.95-1.46-.84-1.62-3.05-1-5.63-2.54-.75-4.37-1.99-4.37-3.68s1.83-2.93 4.37-3.68c-.62-2.58-.46-4.79 1-5.63 1.47-.84 3.46.12 5.38 1.95 1.92-1.83 3.91-2.79 5.37-1.95M17.08 12c.34.75.64 1.5.89 2.26 2.1-.63 3.28-1.53 3.28-2.26s-1.18-1.63-3.28-2.26c-.25.76-.55 1.51-.89 2.26M6.92 12c-.34-.75-.64-1.5-.89-2.26-2.1.63-3.28 1.53-3.28 2.26s1.18 1.63 3.28 2.26c.25-.76.55-1.51.89-2.26m9 2.26l-.3.51c.31-.05.61-.1.88-.16-.07-.28-.18-.57-.29-.86l-.29.51m-2.89 4.04c1.59 1.5 2.97 2.08 3.59 1.7.64-.35.83-1.82.32-3.96-.77.16-1.58.28-2.4.36-.48.67-.99 1.31-1.51 1.9M8.08 9.74l.3-.51c-.31.05-.61.1-.88.16.07.28.18.57.29.86l.29-.51m2.89-4.04C9.38 4.2 8 3.62 7.37 4c-.63.35-.82 1.82-.31 3.96a22.7 22.7 0 0 1 2.4-.36c.48-.67.99-1.31 1.51-1.9z"/></svg>',
+      'node.js': '<svg class="GUNS__55-8b362b41-7e82c10b-7570fbe6" role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="fill: currentcolor;"><path d="M11.998,24c-0.321,0-0.641-0.084-0.922-0.247l-2.936-1.737c-0.438-0.245-0.224-0.332-0.08-0.383c0.585-0.203,0.703-0.25,1.328-0.604c0.065-0.037,0.151-0.023,0.218,0.017l2.256,1.339c0.082,0.045,0.197,0.045,0.272,0l8.795-5.076c0.082-0.047,0.134-0.141,0.134-0.238V6.921c0-0.099-0.053-0.192-0.137-0.242l-8.791-5.072c-0.081-0.047-0.189-0.047-0.271,0L3.075,6.68C2.99,6.729,2.936,6.825,2.936,6.921v10.15c0,0.097,0.054,0.189,0.139,0.235l2.409,1.392c1.307,0.654,2.108-0.116,2.108-0.89V7.787c0-0.142,0.114-0.253,0.256-0.253h1.115c0.139,0,0.255,0.112,0.255,0.253v10.021c0,1.745-0.95,2.745-2.604,2.745c-0.508,0-0.909,0-2.026-0.551L2.28,18.675c-0.57-0.329-0.922-0.945-0.922-1.604V6.921c0-0.659,0.353-1.275,0.922-1.603l8.795-5.082c0.557-0.315,1.296-0.315,1.848,0l8.794,5.082c0.57,0.329,0.924,0.944,0.924,1.603v10.15c0,0.659-0.354,1.273-0.924,1.604l-8.794,5.078C12.643,23.916,12.324,24,11.998,24z"/></svg>',
+      bash: '<svg class="GUNS__55-8b362b41-7e82c10b-7570fbe6" role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>',
+      linux: '<svg class="GUNS__55-8b362b41-7e82c10b-7570fbe6" role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><polyline points="7 15 10 12 7 9"/><line x1="13" y1="15" x2="17" y2="15"/></svg>',
+      git: '<svg class="GUNS__55-8b362b41-7e82c10b-7570fbe6" role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg>',
+      sql: '<svg class="GUNS__55-8b362b41-7e82c10b-7570fbe6" role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>'
+    };
+    BUILTIN_LANGUAGE_ICONS.ts = BUILTIN_LANGUAGE_ICONS.typescript;
+    BUILTIN_LANGUAGE_ICONS.js = BUILTIN_LANGUAGE_ICONS.javascript;
+    BUILTIN_LANGUAGE_ICONS.nodejs = BUILTIN_LANGUAGE_ICONS['node.js'];
+    BUILTIN_LANGUAGE_ICONS.shell = BUILTIN_LANGUAGE_ICONS.bash;
+
+    // Cache initial skill icon SVGs so existing icons stay crisp while new languages work seamlessly
     var existingSkillIcons = {};
     document.querySelectorAll('.GUNS__8c-afdd5c2e-0a88e335-5e9756c2 .GUNS__08-f3542ffc-cbe67775-602210e2').forEach(function (tagEl) {
       var label = (tagEl.textContent || '').trim().toLowerCase();
@@ -646,9 +683,69 @@
         .then(function (site) {
           if (!site) { return; }
 
+          if (site.copy) {
+            siteCopy = Object.assign({}, siteCopy, site.copy);
+
+            var viewsBadgeEl = document.querySelector('.GUNS__38-301bcaaf-9d61b88f-afdbaa22');
+            if (viewsBadgeEl) {
+              if (siteCopy.viewsTooltip) {
+                viewsBadgeEl.setAttribute('title', siteCopy.viewsTooltip);
+                viewsBadgeEl.setAttribute('aria-label', siteCopy.viewsTooltip);
+                document.querySelectorAll('.GUNS__ca-42ad2aff-c7e7db33-534468e1').forEach(function (tipEl) {
+                  if (tipEl.textContent.trim() === lastViewsTooltipText) {
+                    tipEl.textContent = siteCopy.viewsTooltip;
+                  }
+                });
+                lastViewsTooltipText = siteCopy.viewsTooltip;
+              }
+            }
+            var viewsCountNode = document.getElementById('profile-views-count');
+            if (viewsCountNode && viewsCountNode.nextElementSibling && siteCopy.viewsLabel) {
+              viewsCountNode.nextElementSibling.textContent = siteCopy.viewsLabel;
+            }
+
+            var scrollStrong = document.querySelector('.GUNS__1c-b0f698f7-d1505db6-7276de7d strong');
+            if (scrollStrong && siteCopy.scrollPrompt) {
+              scrollStrong.textContent = siteCopy.scrollPrompt;
+            }
+
+            if (scrollSections[2]) {
+              var socH2 = scrollSections[2].querySelector('h2 code');
+              var socP = scrollSections[2].querySelector('div[style*="text-align: center"] > p');
+              if (socH2 && siteCopy.socialsHeading) { socH2.textContent = siteCopy.socialsHeading; }
+              if (socP && typeof siteCopy.socialsSubtitle === 'string') { socP.textContent = siteCopy.socialsSubtitle; }
+            }
+
+            if (scrollSections[3]) {
+              var projH2 = scrollSections[3].querySelector('h2 code');
+              var projP = scrollSections[3].querySelector('div[style*="text-align: center"] > p');
+              if (projH2 && siteCopy.projectsHeading) { projH2.textContent = siteCopy.projectsHeading; }
+              if (projP && typeof siteCopy.projectsSubtitle === 'string') { projP.textContent = siteCopy.projectsSubtitle; }
+            }
+
+            var randomBadgeEl = document.getElementById('ctrl-badge-random');
+            if (randomBadgeEl) {
+              if (siteCopy.audioRandomBadge) {
+                randomBadgeEl.textContent = siteCopy.audioRandomBadge;
+              }
+              if (randomBadgeEl.previousElementSibling && siteCopy.audioPanelTitle) {
+                randomBadgeEl.previousElementSibling.textContent = siteCopy.audioPanelTitle;
+              }
+            }
+
+            if (!lanyardLoadedOnce && siteCopy.discordGuildTag) {
+              var fallbackGuildSpan = document.querySelector('.GUNS__9b-72af2915-1aed0d7d-83c4ba4b span');
+              if (fallbackGuildSpan) { fallbackGuildSpan.textContent = siteCopy.discordGuildTag; }
+            }
+          }
+
           if (site.settings) {
             if (site.settings.pageTitle) {
               document.title = site.settings.pageTitle;
+            }
+            if (site.settings.metaDescription) {
+              var metaDesc = document.querySelector('meta[name="description"]');
+              if (metaDesc) { metaDesc.setAttribute('content', site.settings.metaDescription); }
             }
             if (typeof site.settings.musicAutoplay === 'boolean') {
               autoplayEnabled = site.settings.musicAutoplay;
@@ -681,41 +778,88 @@
             if (heroAvatar && site.profile.avatarUrl) {
               var safeAv = safeUrl(site.profile.avatarUrl, true);
               if (safeAv !== '#') { heroAvatar.src = safeAv; }
+              if (site.profile.displayName) { heroAvatar.alt = site.profile.displayName + ' avatar'; }
+            }
+            var badgeLinkEl = document.querySelector('.GUNS__ac-5e04c885-8b02028c-f4d94447 a');
+            if (badgeLinkEl && site.profile.featuredBadgeLink) {
+              var safeBadgeHref = safeUrl(site.profile.featuredBadgeLink, false);
+              if (safeBadgeHref !== '#') { badgeLinkEl.href = safeBadgeHref; }
+            }
+            var badgeImgEl = document.querySelector('.GUNS__ac-5e04c885-8b02028c-f4d94447 img');
+            if (badgeImgEl && site.profile.featuredBadgeUrl) {
+              var safeBadgeSrc = safeUrl(site.profile.featuredBadgeUrl, true);
+              if (safeBadgeSrc !== '#') { badgeImgEl.src = safeBadgeSrc; }
+            }
+            if (!lanyardLoadedOnce && site.profile.quote) {
+              var fallbackQuoteEl = document.querySelector('.GUNS__29-07f9604e-f4d8e0d9-ad473a5c');
+              if (fallbackQuoteEl) {
+                var svgIcon = fallbackQuoteEl.querySelector('svg');
+                fallbackQuoteEl.innerHTML = (svgIcon ? svgIcon.outerHTML : '') + escapeHtml(site.profile.quote);
+              }
             }
             if (site.profile.discordUserId) {
-              LANYARD_URL = 'https://api.lanyard.rest/v1/users/' + encodeURIComponent(site.profile.discordUserId);
+              var nextLanyardUrl = 'https://api.lanyard.rest/v1/users/' + encodeURIComponent(site.profile.discordUserId);
+              if (nextLanyardUrl !== LANYARD_URL) {
+                LANYARD_URL = nextLanyardUrl;
+                fetchLanyard();
+              }
             }
           }
 
           if (site.about) {
             var bioContainer = document.querySelector('.GUNS__70-7cf7bb9a-2028ce23-c344e5f1');
             if (bioContainer) {
-              bioContainer.innerHTML =
-                '<h3><code>' + escapeHtml(site.about.introHeading) + '</code></h3>' +
-                '<ul><li>' + escapeHtml(site.about.introBody) + '</li></ul><br>' +
-                '<h3><code>' + escapeHtml(site.about.aboutHeading) + '</code></h3>' +
-                '<blockquote>' + escapeHtml(site.about.aboutBody) + '</blockquote><br>' +
-                '<h3><code>' + escapeHtml(site.about.workHeading) + '</code></h3>' +
-                '<blockquote>' + escapeHtml(site.about.workBody) + '</blockquote><br>' +
-                '<h3><code>' + escapeHtml(site.about.focusHeading) + '</code></h3>' +
-                '<blockquote>' + escapeHtml(site.about.focusBody) + '</blockquote>';
+              var blocks = Array.isArray(site.about.blocks) && site.about.blocks.length
+                ? site.about.blocks
+                : [
+                    { heading: site.about.introHeading, body: site.about.introBody },
+                    { heading: site.about.aboutHeading, body: site.about.aboutBody },
+                    { heading: site.about.workHeading, body: site.about.workBody },
+                    { heading: site.about.focusHeading, body: site.about.focusBody }
+                  ];
+              bioContainer.innerHTML = blocks
+                .filter(function (b) { return b && (b.heading || b.body); })
+                .map(function (b, idx) {
+                  var headHtml = b.heading ? '<h3><code>' + escapeHtml(b.heading) + '</code></h3>' : '';
+                  var bodyHtml = b.body
+                    ? (idx === 0
+                        ? '<ul><li>' + escapeHtml(b.body) + '</li></ul>'
+                        : '<blockquote>' + escapeHtml(b.body) + '</blockquote>')
+                    : '';
+                  return headHtml + bodyHtml;
+                })
+                .join('<br>');
             }
+          }
 
-            var tagsContainer = document.querySelector('.GUNS__8c-afdd5c2e-0a88e335-5e9756c2');
-            if (tagsContainer && Array.isArray(site.about.skills)) {
-              tagsContainer.innerHTML = '';
-              site.about.skills.forEach(function (skill, idx) {
-                var span = document.createElement('span');
-                span.className = 'GUNS__08-f3542ffc-cbe67775-602210e2';
-                span.setAttribute('data-reveal-part', 'about-tag-item');
-                span.style.setProperty('--portfolioRevealOrder', String(idx + 4));
-                var iconHtml = existingSkillIcons[String(skill).toLowerCase()] ||
-                  '<span class="GUNS__3b-b89689a3-b4ad956c-d7edd925" style="background: currentcolor;"></span>';
-                span.innerHTML = iconHtml;
-                span.appendChild(document.createTextNode(skill));
-                tagsContainer.appendChild(span);
-              });
-            }
+          var languagesToRender = [];
+          if (Array.isArray(site.languages)) {
+            languagesToRender = site.languages.filter(function (l) { return l && l.visible !== false && l.name; });
+          } else if (site.about && Array.isArray(site.about.skills)) {
+            languagesToRender = site.about.skills.map(function (s) {
+              return { name: s, icon: String(s || '').toLowerCase() };
+            });
+          }
+
+          var tagsContainer = document.querySelector('.GUNS__8c-afdd5c2e-0a88e335-5e9756c2');
+          if (tagsContainer) {
+            tagsContainer.innerHTML = '';
+            languagesToRender.forEach(function (lang, idx) {
+              var span = document.createElement('span');
+              span.className = 'GUNS__08-f3542ffc-cbe67775-602210e2';
+              span.setAttribute('data-reveal-part', 'about-tag-item');
+              span.style.setProperty('--portfolioRevealOrder', String(idx + 4));
+              var iconKey = String(lang.icon || lang.name || '').toLowerCase();
+              var nameKey = String(lang.name || '').toLowerCase();
+              var iconHtml = existingSkillIcons[iconKey] ||
+                existingSkillIcons[nameKey] ||
+                BUILTIN_LANGUAGE_ICONS[iconKey] ||
+                BUILTIN_LANGUAGE_ICONS[nameKey] ||
+                '<span class="GUNS__3b-b89689a3-b4ad956c-d7edd925" style="background: currentcolor;"></span>';
+              span.innerHTML = iconHtml;
+              span.appendChild(document.createTextNode(lang.name));
+              tagsContainer.appendChild(span);
+            });
           }
 
           if (Array.isArray(site.socials) && scrollSections[2]) {
@@ -728,12 +872,12 @@
                 a.target = '_blank';
                 a.rel = 'noopener noreferrer';
                 a.className = 'GUNS__78-fd8143c6-c7385e6f-9b42faf4 GUNS__31-3479f742-128ab5c7-86a5334e';
-                a.style.cssText = 'position: relative; cursor: pointer; pointer-events: auto; z-index: 10; padding: 24px; border-radius: var(--containerRadius); background: var(--containerColor); border: var(--containerBorder); display: flex; align-items: center; gap: 16px; text-decoration: none; color: var(--textColor);';
+                a.style.cssText = 'position: relative; cursor: pointer; pointer-events: auto; z-index: 10; box-sizing: border-box; width: 100%; min-width: 0; padding: 20px; border-radius: var(--containerRadius); background: var(--containerColor); border: var(--containerBorder); display: flex; align-items: center; gap: 16px; text-decoration: none; color: var(--textColor);';
                 var iconSvg = SOCIAL_ICONS[soc.platform] || SOCIAL_ICONS.website;
                 a.innerHTML =
-                  '<div style="font-size: 28px; display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; background: rgba(226,226,226,0.08); border-radius: 12px;">' + iconSvg + '</div>' +
-                  '<div><h3 style="font-size: 16px; font-weight: 600; margin-bottom: 2px;">' + escapeHtml(soc.label) + '</h3>' +
-                  '<p style="font-size: 12.5px; color: var(--textColorDarker);">' + escapeHtml(soc.handle) + '</p></div>';
+                  '<div style="font-size: 28px; display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; flex-shrink: 0; background: rgba(226,226,226,0.08); border-radius: 12px;">' + iconSvg + '</div>' +
+                  '<div style="min-width: 0;"><h3 style="font-size: 16px; font-weight: 600; margin-bottom: 2px;">' + escapeHtml(soc.label) + '</h3>' +
+                  '<p style="font-size: 12.5px; color: var(--textColorDarker); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">' + escapeHtml(soc.handle) + '</p></div>';
                 socialsGrid.appendChild(a);
               });
             }
@@ -743,10 +887,11 @@
             var projectsGrid = scrollSections[3].querySelector('div[style*="display: grid"]');
             if (projectsGrid) {
               projectsGrid.innerHTML = '';
+              var ctaText = escapeHtml(siteCopy.projectLinkLabel || 'View Source');
               site.projects.forEach(function (proj) {
                 var card = document.createElement('div');
                 card.className = 'GUNS__78-fd8143c6-c7385e6f-9b42faf4 GUNS__31-3479f742-128ab5c7-86a5334e';
-                card.style.cssText = 'position: relative; cursor: pointer; pointer-events: auto; z-index: 10; padding: 24px; border-radius: var(--containerRadius); background: var(--containerColor); border: var(--containerBorder); display: flex; flex-direction: column; justify-content: space-between;';
+                card.style.cssText = 'position: relative; cursor: pointer; pointer-events: auto; z-index: 10; box-sizing: border-box; width: 100%; min-width: 0; padding: 22px; border-radius: var(--containerRadius); background: var(--containerColor); border: var(--containerBorder); display: flex; flex-direction: column; justify-content: space-between;';
                 var tagsHtml = (proj.tags || []).map(function (t) {
                   return '<span style="font-size: 12px; padding: 4px 10px; background: rgba(226,226,226,0.1); border-radius: 6px; color: var(--textColor);">' + escapeHtml(t) + '</span>';
                 }).join('');
@@ -757,7 +902,7 @@
                   '</div>' +
                   '<div>' +
                     '<div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px;">' + tagsHtml + '</div>' +
-                    '<a href="' + escapeHtml(safeUrl(proj.url, false)) + '" target="_blank" rel="noopener noreferrer" style="font-size: 13.5px; font-weight: 500; color: var(--textColor); text-decoration: underline;">View Source &rarr;</a>' +
+                    '<a href="' + escapeHtml(safeUrl(proj.url, false)) + '" target="_blank" rel="noopener noreferrer" style="font-size: 13.5px; font-weight: 500; color: var(--textColor); text-decoration: underline;">' + ctaText + ' &rarr;</a>' +
                   '</div>';
                 projectsGrid.appendChild(card);
               });
@@ -921,7 +1066,7 @@
         } else {
           var fallbackLabel = statusKey === 'dnd' ? 'Do Not Disturb' :
                               statusKey === 'online' ? 'Online' :
-                              statusKey === 'idle' ? 'Idle' : 'currently offline';
+                              statusKey === 'idle' ? 'Idle' : (siteCopy.discordOfflineText || 'currently offline');
           statusTextSpan.textContent = fallbackLabel;
           statusTextSpan.title = fallbackLabel;
           if (statusKey === 'offline') {
@@ -929,6 +1074,7 @@
           }
         }
       }
+      lanyardLoadedOnce = true;
     }
 
     function fetchLanyard() {
