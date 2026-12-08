@@ -66,13 +66,16 @@ const BLOCKED_STATIC_PATHS = new Set([
   '/package.json',
   '/package-lock.json',
   '/bun.lock',
-  '/vercel.json'
+  '/vercel.json',
+  '/.env',
+  '/.env.example'
 ]);
 
 app.use((req, res, next) => {
   if (
     req.path === '/data' ||
     req.path.startsWith('/data/') ||
+    req.path.startsWith('/.env') ||
     BLOCKED_STATIC_PATHS.has(req.path)
   ) {
     return res.status(404).end();

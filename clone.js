@@ -64,25 +64,25 @@
       {
         title: 'Eastbay',
         artist: 'SMOKEDOPE2016',
-        src: 'assets/c67d48c0-4091-4bea-8003-883da46e2fe7.mp3',
+        src: 'assets/music/eastbay.mp3',
         tag: 'Hip Hop'
       },
       {
         title: 'Dreams',
         artist: 'Bensound',
-        src: 'assets/dreams.mp3',
+        src: 'assets/music/dreams.mp3',
         tag: 'Chill / Synth'
       },
       {
         title: 'Creative Minds',
         artist: 'Bensound',
-        src: 'assets/creativeminds.mp3',
+        src: 'assets/music/creative-minds.mp3',
         tag: 'Acoustic Beat'
       },
       {
         title: 'Energy',
         artist: 'Bensound',
-        src: 'assets/energy.mp3',
+        src: 'assets/music/energy.mp3',
         tag: 'Electronic'
       }
     ];
@@ -640,7 +640,7 @@
       online: 'data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%2210%22%20fill%3D%22%2323a55a%22%2F%3E%3C%2Fsvg%3E',
       idle: 'data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22%23f0b232%22%20d%3D%22M12%202a10%2010%200%201%200%2010%2010c0-.46-.03-.91-.09-1.35A7.5%207.5%200%200%201%2013.35%202.09C12.91%202.03%2012.46%202%2012%202z%22%2F%3E%3C%2Fsvg%3E',
       dnd: 'data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%2210%22%20fill%3D%22%23f23f43%22%2F%3E%3Crect%20x%3D%226%22%20y%3D%2210.2%22%20width%3D%2212%22%20height%3D%223.6%22%20rx%3D%221.8%22%20fill%3D%22%230b0b0b%22%2F%3E%3C%2Fsvg%3E',
-      offline: 'assets/offline.png'
+      offline: 'assets/image/status-offline.png'
     };
 
     function resolveActivityImage(act) {
@@ -648,9 +648,6 @@
       if (!large) { return null; }
       if (large.indexOf('mp:external/') === 0) {
         return 'https://media.discordapp.net/external/' + large.slice('mp:external/'.length);
-      }
-      if (large.indexOf('spotify:') === 0) {
-        return 'https://i.scdn.co/image/' + large.slice('spotify:'.length);
       }
       if (act.application_id) {
         return 'https://cdn.discordapp.com/app-assets/' + act.application_id + '/' + large + '.png';
@@ -735,17 +732,7 @@
           else if (activities[i].type !== 4 && !richAct) { richAct = activities[i]; }
         }
 
-        if (data.listening_to_spotify && data.spotify) {
-          var spotifyText = 'Listening to ' + data.spotify.song + (data.spotify.artist ? ' — ' + data.spotify.artist : '');
-          statusTextSpan.textContent = spotifyText;
-          statusTextSpan.title = spotifyText;
-          if (artBox && data.spotify.album_art_url) {
-            var spImg = document.createElement('img');
-            spImg.src = data.spotify.album_art_url;
-            spImg.alt = data.spotify.album || 'Spotify album art';
-            artBox.appendChild(spImg);
-          }
-        } else if (richAct) {
+        if (richAct) {
           var verb = richAct.type === 2 ? 'Listening to ' :
                      richAct.type === 3 ? 'Watching ' :
                      richAct.type === 1 ? 'Streaming ' :
@@ -802,6 +789,7 @@
         .then(function (json) {
           if (json && json.success && json.data) {
             renderLanyard(json.data);
+            
           }
         })
         .catch(function () {});
