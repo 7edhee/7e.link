@@ -11,7 +11,15 @@
       "use": "@vercel/static"
     },
     {
-      "src": "clone.js",
+      "src": "profile.js",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "admin.html",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "admin.js",
       "use": "@vercel/static"
     },
     {
@@ -37,12 +45,16 @@
       "dest": "/css/$1"
     },
     {
-      "src": "/clone\\.js",
-      "dest": "/clone.js"
+      "src": "/profile\\.js",
+      "dest": "/profile.js"
+    },
+    {
+      "src": "/admin\\.js",
+      "dest": "/admin.js"
     },
     {
       "src": "/(.*)",
-      "dest": "/index.html"
+      "dest": "/server.js"
     }
   ]
 }

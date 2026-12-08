@@ -1,0 +1,12 @@
+# Environment secrets (never commit .env to GitHub)
+.env
+.env.*
+!.env.example
+
+# Server runtime & local admin data
+data/
+*.tmp
+
+# Dependencies & OS files
+node_modules/
+.DS_Store

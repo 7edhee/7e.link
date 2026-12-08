@@ -1,5 +1,5 @@
 /* Static profile runtime — handles entrance animation, audio playback,
-   volume control, synced lyrics, Lanyard presence, and live viewership. */
+   volume control, synced admin content hydration, Lanyard presence, and live viewership. */
 (function () {
   'use strict';
 
@@ -8,9 +8,41 @@
     else { document.addEventListener('DOMContentLoaded', fn); }
   }
 
-  ready(function () {
-    
+  function escapeHtml(val) {
+    return String(val === null || val === undefined ? '' : val)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
 
+  function safeUrl(raw, allowRelative) {
+    var s = String(raw || '').trim();
+    if (!s) { return '#'; }
+    if (allowRelative && (s.indexOf('assets/') === 0 || (s.indexOf('/') === 0 && s.indexOf('//') !== 0))) {
+      return s;
+    }
+    try {
+      var u = new URL(s);
+      if (u.protocol === 'https:' || u.protocol === 'http:' || u.protocol === 'mailto:') {
+        return u.toString();
+      }
+    } catch (e) {}
+    return '#';
+  }
+
+  var SOCIAL_ICONS = {
+    github: '<svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>',
+    discord: '<svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.927 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>',
+    youtube: '<svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>',
+    instagram: '<svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>',
+    x: '<svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" width="22" height="22" fill="currentColor"><path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/></svg>',
+    email: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>',
+    website: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>'
+  };
+
+  ready(function () {
     // ---- global page fade-in & entrance animation after initial asset loading ----
     var entranceTriggered = false;
     function triggerProfileEntrance() {
@@ -101,7 +133,6 @@
     var timeTotal = document.getElementById('ctrl-time-total');
     var prevBtn = document.getElementById('ctrl-btn-prev');
     var playBtn = document.getElementById('ctrl-btn-play');
-    var playIcon = document.getElementById('ctrl-play-icon');
     var nextBtn = document.getElementById('ctrl-btn-next');
     var randomBtn = document.getElementById('ctrl-btn-random');
     var muteBtn = document.getElementById('ctrl-btn-mute');
@@ -109,12 +140,12 @@
     var volSlider = document.getElementById('ctrl-vol-slider');
     var tracklistEl = document.getElementById('ctrl-tracklist');
 
-    // Randomize initial song selection every time the page enters/loads
     var currentSongIdx = Math.floor(Math.random() * SONGS.length);
     var isRandomMode = true;
     var currentVol = 65;
     var isMuted = false;
     var isDraggingSeek = false;
+    var autoplayEnabled = true;
 
     function formatTime(sec) {
       if (!isFinite(sec) || sec < 0) { sec = 0; }
@@ -135,16 +166,17 @@
         item.setAttribute('data-active', isActive ? 'true' : 'false');
 
         var isPlaying = isActive && bgAudio && !bgAudio.paused;
+        var numLabel = idx + 1 < 10 ? '0' + (idx + 1) : String(idx + 1);
         item.innerHTML = '<div style="display: flex; align-items: center; gap: 8px; min-width: 0;">' +
-          '<span style="font-size: 11px; color: ' + (isActive ? '#fff' : 'rgba(226,226,226,0.4)') + '; font-weight: 700; width: 16px;">0' + (idx + 1) + '</span>' +
+          '<span style="font-size: 11px; color: ' + (isActive ? '#fff' : 'rgba(226,226,226,0.4)') + '; font-weight: 700; width: 16px;">' + escapeHtml(numLabel) + '</span>' +
           '<div style="min-width: 0;">' +
-            '<div style="font-size: 13px; font-weight: ' + (isActive ? '600' : '400') + '; color: ' + (isActive ? '#fff' : 'rgba(226,226,226,0.8)') + '; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">' + song.title + '</div>' +
-            '<div style="font-size: 11px; color: rgba(226,226,226,0.45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">' + song.artist + '</div>' +
+            '<div style="font-size: 13px; font-weight: ' + (isActive ? '600' : '400') + '; color: ' + (isActive ? '#fff' : 'rgba(226,226,226,0.8)') + '; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">' + escapeHtml(song.title) + '</div>' +
+            '<div style="font-size: 11px; color: rgba(226,226,226,0.45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">' + escapeHtml(song.artist) + '</div>' +
           '</div>' +
         '</div>' +
         '<div style="display: flex; align-items: center; gap: 6px;">' +
           (isPlaying ? '<span style="display: inline-flex; align-items: flex-end; gap: 1.5px; height: 10px; width: 8px;"><span style="width: 2px; height: 10px; background: #fff; animation: gunsMusicWave 0.7s infinite;"></span><span style="width: 2px; height: 6px; background: #fff; animation: gunsMusicWave 0.7s infinite 0.2s;"></span></span>' : '') +
-          '<span style="font-size: 10px; padding: 2px 6px; border-radius: 4px; background: rgba(255,255,255,0.06); color: rgba(226,226,226,0.5);">' + song.tag + '</span>' +
+          '<span style="font-size: 10px; padding: 2px 6px; border-radius: 4px; background: rgba(255,255,255,0.06); color: rgba(226,226,226,0.5);">' + escapeHtml(song.tag) + '</span>' +
         '</div>';
 
         item.addEventListener('click', function () {
@@ -185,10 +217,11 @@
     }
 
     function loadSong(idx) {
+      if (!SONGS.length) { return; }
       currentSongIdx = (idx + SONGS.length) % SONGS.length;
       var song = SONGS[currentSongIdx];
-      if (bgAudio) {
-        bgAudio.src = song.src;
+      if (bgAudio && song) {
+        bgAudio.src = safeUrl(song.src, true);
         bgAudio.load();
       }
       updateTrackUI();
@@ -241,11 +274,7 @@
     function setVolume(pct) {
       pct = Math.max(0, Math.min(100, pct));
       currentVol = pct;
-      if (pct === 0) {
-        isMuted = true;
-      } else {
-        isMuted = false;
-      }
+      isMuted = pct === 0;
       if (bgAudio) {
         bgAudio.volume = pct / 100;
         bgAudio.muted = isMuted;
@@ -286,33 +315,24 @@
     function toggleController() {
       if (!controllerPanel) { return; }
       var isOpen = controllerPanel.getAttribute('data-open') === 'true';
-      if (isOpen) {
-        closeController();
-      } else {
-        openController();
-      }
+      if (isOpen) { closeController(); }
+      else { openController(); }
     }
 
     if (bgAudio) {
       bgAudio.volume = currentVol / 100;
-      bgAudio.loop = false; // We randomize on 'ended' event!
-
-      // Initial song configuration (randomized)
+      bgAudio.loop = false;
       loadSong(currentSongIdx);
 
-      // Track ends -> pick next random track automatically
       bgAudio.addEventListener('ended', function () {
         playRandomSong();
       });
-
       bgAudio.addEventListener('play', function () {
         updatePlayStateUI(true);
       });
-
       bgAudio.addEventListener('pause', function () {
         updatePlayStateUI(false);
       });
-
       bgAudio.addEventListener('timeupdate', function () {
         if (isDraggingSeek) { return; }
         var cur = bgAudio.currentTime || 0;
@@ -324,14 +344,13 @@
           seekFill.style.width = Math.min(100, Math.max(0, pct)) + '%';
         }
       });
-
       bgAudio.addEventListener('loadedmetadata', function () {
         var dur = bgAudio.duration || 0;
         if (timeTotal && dur > 0) { timeTotal.textContent = formatTime(dur); }
       });
 
-      // 1. Attempt Auto-Play on page entrance
       function attemptAutoPlay() {
+        if (!autoplayEnabled) { return; }
         if (!bgAudio.paused) {
           updatePlayStateUI(true);
           return;
@@ -341,7 +360,6 @@
           p.then(function () {
             updatePlayStateUI(true);
           }).catch(function () {
-            // Blocked by browser gesture policy until first interaction
             if (soundPill) {
               soundPill.setAttribute('data-playing', 'waiting');
             }
@@ -351,10 +369,9 @@
 
       attemptAutoPlay();
 
-      // 2. Fallback on user's very first interaction anywhere on screen
       var gestureEvents = ['pointerdown', 'mousedown', 'touchstart', 'click', 'keydown', 'wheel', 'scroll'];
       function onFirstUserGesture() {
-        if (bgAudio.paused) {
+        if (autoplayEnabled && bgAudio.paused) {
           bgAudio.play().then(function () {
             updatePlayStateUI(true);
           }).catch(function () {});
@@ -369,87 +386,65 @@
         document.addEventListener(ev, onFirstUserGesture, { capture: true, passive: true });
       });
 
-      // 3. Pill click toggles the controller popup
       if (soundPill) {
         soundPill.addEventListener('click', function (e) {
           e.stopPropagation();
           toggleController();
         });
       }
-
       if (closeBtn) {
         closeBtn.addEventListener('click', function (e) {
           e.stopPropagation();
           closeController();
         });
       }
-
-      // Close popup when clicking outside
       document.addEventListener('click', function (e) {
         if (!controllerPanel) { return; }
         if (controllerPanel.getAttribute('data-open') === 'true') {
-          if (!controllerPanel.contains(e.target) && !soundPill.contains(e.target)) {
+          if (!controllerPanel.contains(e.target) && soundPill && !soundPill.contains(e.target)) {
             closeController();
           }
         }
       });
-
       document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape') {
-          closeController();
-        }
+        if (e.key === 'Escape') { closeController(); }
       });
-
-      // Play / Pause button
       if (playBtn) {
         playBtn.addEventListener('click', function (e) {
           e.stopPropagation();
-          if (bgAudio.paused) {
-            bgAudio.play().catch(function () {});
-          } else {
-            bgAudio.pause();
-          }
+          if (bgAudio.paused) { bgAudio.play().catch(function () {}); }
+          else { bgAudio.pause(); }
         });
       }
-
-      // Next / Prev buttons
       if (nextBtn) {
         nextBtn.addEventListener('click', function (e) {
           e.stopPropagation();
           nextTrack();
         });
       }
-
       if (prevBtn) {
         prevBtn.addEventListener('click', function (e) {
           e.stopPropagation();
           prevTrack();
         });
       }
-
-      // Randomize button
       if (randomBtn) {
         randomBtn.addEventListener('click', function (e) {
           e.stopPropagation();
           playRandomSong();
         });
       }
-
-      // Volume slider & mute
       if (volSlider) {
         volSlider.addEventListener('input', function () {
           setVolume(Number(volSlider.value));
         });
       }
-
       if (muteBtn) {
         muteBtn.addEventListener('click', function (e) {
           e.stopPropagation();
           toggleMute();
         });
       }
-
-      // Seek bar click
       if (seekBar) {
         seekBar.addEventListener('click', function (e) {
           var rect = seekBar.getBoundingClientRect();
@@ -520,11 +515,8 @@
         for (var i = 0; i < scrollDots.length; i++) {
           var isActive = i === idx;
           scrollDots[i].setAttribute('data-active', isActive ? 'true' : 'false');
-          if (isActive) {
-            scrollDots[i].setAttribute('aria-current', 'true');
-          } else {
-            scrollDots[i].removeAttribute('aria-current');
-          }
+          if (isActive) { scrollDots[i].setAttribute('aria-current', 'true'); }
+          else { scrollDots[i].removeAttribute('aria-current'); }
         }
       }
 
@@ -615,7 +607,7 @@
       computeActiveSection();
     }
 
-    // ---- scroll reveal (simple IntersectionObserver fallback) ----
+    // ---- scroll reveal ----
     if ('IntersectionObserver' in window) {
       var io = new IntersectionObserver(function (entries) {
         entries.forEach(function (en) {
@@ -634,8 +626,165 @@
       });
     }
 
-    // ---- live Discord status via Lanyard API ----
+    // ---- Dynamic Hydration from Admin Store (/api/site) ----
     var LANYARD_URL = 'https://api.lanyard.rest/v1/users/1143526996870180904';
+
+    // Cache initial skill icon SVGs so existing icons stay crisp while new skills work seamlessly
+    var existingSkillIcons = {};
+    document.querySelectorAll('.GUNS__8c-afdd5c2e-0a88e335-5e9756c2 .GUNS__08-f3542ffc-cbe67775-602210e2').forEach(function (tagEl) {
+      var label = (tagEl.textContent || '').trim().toLowerCase();
+      var svg = tagEl.querySelector('svg');
+      if (label && svg) {
+        existingSkillIcons[label] = svg.outerHTML;
+      }
+    });
+
+    function hydrateProfileFromApi() {
+      if (typeof fetch !== 'function') { return; }
+      fetch('/api/site', { cache: 'no-store' })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (site) {
+          if (!site) { return; }
+
+          if (site.settings) {
+            if (site.settings.pageTitle) {
+              document.title = site.settings.pageTitle;
+            }
+            if (typeof site.settings.musicAutoplay === 'boolean') {
+              autoplayEnabled = site.settings.musicAutoplay;
+              if (!autoplayEnabled && bgAudio && !bgAudio.paused) {
+                bgAudio.pause();
+              }
+            }
+            if (typeof site.settings.defaultVolume === 'number') {
+              setVolume(site.settings.defaultVolume);
+            }
+            if (site.settings.videoBackgroundUrl) {
+              var videoEl = document.querySelector('.profile-video-bg-media');
+              var safeVideo = safeUrl(site.settings.videoBackgroundUrl, true);
+              if (videoEl && safeVideo !== '#' && videoEl.getAttribute('src') !== safeVideo) {
+                videoEl.setAttribute('src', safeVideo);
+              }
+            }
+            var viewsBadge = document.querySelector('.GUNS__38-301bcaaf-9d61b88f-afdbaa22');
+            if (viewsBadge) {
+              viewsBadge.style.display = site.settings.showViewCounter === false ? 'none' : '';
+            }
+          }
+
+          if (site.profile) {
+            var twWrapper = document.querySelector('.Typewriter__wrapper');
+            if (twWrapper && site.profile.displayName) {
+              twWrapper.textContent = site.profile.displayName;
+            }
+            var heroAvatar = document.querySelector('.GUNS__5f-efece4b5-517a4ed2-4257cacf');
+            if (heroAvatar && site.profile.avatarUrl) {
+              var safeAv = safeUrl(site.profile.avatarUrl, true);
+              if (safeAv !== '#') { heroAvatar.src = safeAv; }
+            }
+            if (site.profile.discordUserId) {
+              LANYARD_URL = 'https://api.lanyard.rest/v1/users/' + encodeURIComponent(site.profile.discordUserId);
+            }
+          }
+
+          if (site.about) {
+            var bioContainer = document.querySelector('.GUNS__70-7cf7bb9a-2028ce23-c344e5f1');
+            if (bioContainer) {
+              bioContainer.innerHTML =
+                '<h3><code>' + escapeHtml(site.about.introHeading) + '</code></h3>' +
+                '<ul><li>' + escapeHtml(site.about.introBody) + '</li></ul><br>' +
+                '<h3><code>' + escapeHtml(site.about.aboutHeading) + '</code></h3>' +
+                '<blockquote>' + escapeHtml(site.about.aboutBody) + '</blockquote><br>' +
+                '<h3><code>' + escapeHtml(site.about.workHeading) + '</code></h3>' +
+                '<blockquote>' + escapeHtml(site.about.workBody) + '</blockquote><br>' +
+                '<h3><code>' + escapeHtml(site.about.focusHeading) + '</code></h3>' +
+                '<blockquote>' + escapeHtml(site.about.focusBody) + '</blockquote>';
+            }
+
+            var tagsContainer = document.querySelector('.GUNS__8c-afdd5c2e-0a88e335-5e9756c2');
+            if (tagsContainer && Array.isArray(site.about.skills)) {
+              tagsContainer.innerHTML = '';
+              site.about.skills.forEach(function (skill, idx) {
+                var span = document.createElement('span');
+                span.className = 'GUNS__08-f3542ffc-cbe67775-602210e2';
+                span.setAttribute('data-reveal-part', 'about-tag-item');
+                span.style.setProperty('--portfolioRevealOrder', String(idx + 4));
+                var iconHtml = existingSkillIcons[String(skill).toLowerCase()] ||
+                  '<span class="GUNS__3b-b89689a3-b4ad956c-d7edd925" style="background: currentcolor;"></span>';
+                span.innerHTML = iconHtml;
+                span.appendChild(document.createTextNode(skill));
+                tagsContainer.appendChild(span);
+              });
+            }
+          }
+
+          if (Array.isArray(site.socials) && scrollSections[2]) {
+            var socialsGrid = scrollSections[2].querySelector('div[style*="display: grid"]');
+            if (socialsGrid) {
+              socialsGrid.innerHTML = '';
+              site.socials.forEach(function (soc) {
+                var a = document.createElement('a');
+                a.href = safeUrl(soc.url, false);
+                a.target = '_blank';
+                a.rel = 'noopener noreferrer';
+                a.className = 'GUNS__78-fd8143c6-c7385e6f-9b42faf4 GUNS__31-3479f742-128ab5c7-86a5334e';
+                a.style.cssText = 'position: relative; cursor: pointer; pointer-events: auto; z-index: 10; padding: 24px; border-radius: var(--containerRadius); background: var(--containerColor); border: var(--containerBorder); display: flex; align-items: center; gap: 16px; text-decoration: none; color: var(--textColor);';
+                var iconSvg = SOCIAL_ICONS[soc.platform] || SOCIAL_ICONS.website;
+                a.innerHTML =
+                  '<div style="font-size: 28px; display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; background: rgba(226,226,226,0.08); border-radius: 12px;">' + iconSvg + '</div>' +
+                  '<div><h3 style="font-size: 16px; font-weight: 600; margin-bottom: 2px;">' + escapeHtml(soc.label) + '</h3>' +
+                  '<p style="font-size: 12.5px; color: var(--textColorDarker);">' + escapeHtml(soc.handle) + '</p></div>';
+                socialsGrid.appendChild(a);
+              });
+            }
+          }
+
+          if (Array.isArray(site.projects) && scrollSections[3]) {
+            var projectsGrid = scrollSections[3].querySelector('div[style*="display: grid"]');
+            if (projectsGrid) {
+              projectsGrid.innerHTML = '';
+              site.projects.forEach(function (proj) {
+                var card = document.createElement('div');
+                card.className = 'GUNS__78-fd8143c6-c7385e6f-9b42faf4 GUNS__31-3479f742-128ab5c7-86a5334e';
+                card.style.cssText = 'position: relative; cursor: pointer; pointer-events: auto; z-index: 10; padding: 24px; border-radius: var(--containerRadius); background: var(--containerColor); border: var(--containerBorder); display: flex; flex-direction: column; justify-content: space-between;';
+                var tagsHtml = (proj.tags || []).map(function (t) {
+                  return '<span style="font-size: 12px; padding: 4px 10px; background: rgba(226,226,226,0.1); border-radius: 6px; color: var(--textColor);">' + escapeHtml(t) + '</span>';
+                }).join('');
+                card.innerHTML =
+                  '<div>' +
+                    '<h3 style="font-size: 20px; font-weight: 600; color: var(--textColor); margin-bottom: 8px;">' + escapeHtml(proj.title) + '</h3>' +
+                    '<p style="font-size: 14px; color: var(--textColorDarker); margin-bottom: 16px; line-height: 1.5;">' + escapeHtml(proj.description) + '</p>' +
+                  '</div>' +
+                  '<div>' +
+                    '<div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px;">' + tagsHtml + '</div>' +
+                    '<a href="' + escapeHtml(safeUrl(proj.url, false)) + '" target="_blank" rel="noopener noreferrer" style="font-size: 13.5px; font-weight: 500; color: var(--textColor); text-decoration: underline;">View Source &rarr;</a>' +
+                  '</div>';
+                projectsGrid.appendChild(card);
+              });
+            }
+          }
+
+          if (Array.isArray(site.tracks) && site.tracks.length) {
+            var currentTitle = SONGS[currentSongIdx] ? SONGS[currentSongIdx].title : '';
+            SONGS = site.tracks.map(function (t) {
+              return { title: t.title, artist: t.artist, tag: t.tag, src: t.src };
+            });
+            var matchIdx = SONGS.findIndex(function (s) { return s.title === currentTitle; });
+            if (matchIdx >= 0) {
+              currentSongIdx = matchIdx;
+              updateTrackUI();
+            } else {
+              currentSongIdx = Math.floor(Math.random() * SONGS.length);
+              loadSong(currentSongIdx);
+            }
+          }
+        })
+        .catch(function () {});
+    }
+
+    hydrateProfileFromApi();
+
+    // ---- live Discord status via Lanyard API ----
     var STATUS_ICONS = {
       online: 'data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%2210%22%20fill%3D%22%2323a55a%22%2F%3E%3C%2Fsvg%3E',
       idle: 'data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22%23f0b232%22%20d%3D%22M12%202a10%2010%200%201%200%2010%2010c0-.46-.03-.91-.09-1.35A7.5%207.5%200%200%201%2013.35%202.09C12.91%202.03%2012.46%202%2012%202z%22%2F%3E%3C%2Fsvg%3E',
@@ -789,7 +938,6 @@
         .then(function (json) {
           if (json && json.success && json.data) {
             renderLanyard(json.data);
-            
           }
         })
         .catch(function () {});
@@ -803,22 +951,25 @@
 
     // ---- live website viewership counter ----
     var viewsRow = document.querySelector('.GUNS__38-301bcaaf-9d61b88f-afdbaa22');
+    var viewsCountEl = document.getElementById('profile-views-count');
     var viewsSpan = viewsRow ? viewsRow.querySelector('.GUNS__c4-52afb1ed-980a1997-1f6253bb .GUNS__ba-7f5364ea-c3a36c5d-b0f3d011 > span') : null;
-    if (viewsSpan) {
-      var viewsSvg = viewsSpan.querySelector('svg');
+    if (viewsCountEl || viewsSpan) {
       var viewsTextNode = null;
-      for (var c = 0; c < viewsSpan.childNodes.length; c++) {
-        if (viewsSpan.childNodes[c].nodeType === 3) {
-          viewsTextNode = viewsSpan.childNodes[c];
-          break;
+      if (!viewsCountEl && viewsSpan) {
+        var viewsSvg = viewsSpan.querySelector('svg');
+        for (var c = 0; c < viewsSpan.childNodes.length; c++) {
+          if (viewsSpan.childNodes[c].nodeType === 3) {
+            viewsTextNode = viewsSpan.childNodes[c];
+            break;
+          }
         }
-      }
-      if (!viewsTextNode) {
-        viewsTextNode = document.createTextNode('');
-        if (viewsSvg && viewsSvg.nextSibling) {
-          viewsSpan.insertBefore(viewsTextNode, viewsSvg.nextSibling);
-        } else {
-          viewsSpan.appendChild(viewsTextNode);
+        if (!viewsTextNode) {
+          viewsTextNode = document.createTextNode('');
+          if (viewsSvg && viewsSvg.nextSibling) {
+            viewsSpan.insertBefore(viewsTextNode, viewsSvg.nextSibling);
+          } else {
+            viewsSpan.appendChild(viewsTextNode);
+          }
         }
       }
 
@@ -828,7 +979,24 @@
         var normalized = Math.floor(count);
         if (normalized < lastViews) { return; }
         lastViews = normalized;
-        viewsTextNode.nodeValue = ' ' + normalized.toLocaleString('en-US');
+        var formatted = normalized.toLocaleString('en-US');
+        if (viewsCountEl) {
+          viewsCountEl.textContent = formatted;
+        } else if (viewsTextNode) {
+          viewsTextNode.nodeValue = ' ' + formatted;
+        }
+      }
+
+      function fetchCurrentViews() {
+        if (typeof fetch !== 'function') { return; }
+        fetch('/api/views', { cache: 'no-store' })
+          .then(function (res) { return res.ok ? res.json() : null; })
+          .then(function (data) {
+            if (data && typeof data.views === 'number') {
+              renderViews(data.views);
+            }
+          })
+          .catch(function () {});
       }
 
       var viewStream = null;
@@ -849,9 +1017,10 @@
       }
 
       connectViewStream();
+      fetchCurrentViews();
 
       if (typeof fetch === 'function') {
-        fetch('/api/views/hit', { method: 'POST', cache: 'no-store' })
+        fetch('/api/views', { method: 'POST', cache: 'no-store' })
           .then(function (res) { return res.ok ? res.json() : null; })
           .then(function (data) {
             if (data && typeof data.views === 'number') {
@@ -862,8 +1031,11 @@
       }
 
       document.addEventListener('visibilitychange', function () {
-        if (!document.hidden && viewStream && viewStream.readyState === 2) {
-          connectViewStream();
+        if (!document.hidden) {
+          fetchCurrentViews();
+          if (viewStream && viewStream.readyState === 2) {
+            connectViewStream();
+          }
         }
       });
       window.addEventListener('pagehide', function () {
