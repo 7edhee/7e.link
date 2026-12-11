@@ -5,6 +5,7 @@ import fs from 'fs';
 import net from 'net';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import compression from 'compression';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -47,6 +48,19 @@ loadLocalEnv();
 
 const app = express();
 app.set('trust proxy', 1);
+
+// Gzip / Deflate Compression (bypasses SSE stream to avoid buffering)
+app.use(
+  compression({
+    filter: (req, res) => {
+      if (req.headers.accept === 'text/event-stream' || req.path === '/api/views/stream') {
+        return false;
+      }
+      return compression.filter(req, res);
+    }
+  })
+);
+
 const PORT = Number(process.env.PORT) || 3000;
 
 function normalizeAdminSlug(rawSlug) {
@@ -1697,7 +1711,35 @@ app.get([ADMIN_ROUTE_PATH, `${ADMIN_ROUTE_PATH}/*`], (req, res) => {
   res.sendFile(path.join(__dirname, 'admin.html'));
 });
 
-app.use(express.static(__dirname));
+// Optimized Static Asset Caching
+app.use(
+  '/assets',
+  express.static(path.join(__dirname, 'assets'), {
+    maxAge: '1d',
+    etag: true,
+    lastModified: true
+  })
+);
+
+app.use(
+  '/css',
+  express.static(path.join(__dirname, 'css'), {
+    maxAge: '1h',
+    etag: true,
+    lastModified: true
+  })
+);
+
+app.use(
+  express.static(__dirname, {
+    maxAge: '1h',
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith('.html')) {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+    }
+  })
+);
 
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
