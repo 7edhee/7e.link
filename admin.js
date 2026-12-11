@@ -397,7 +397,7 @@
         '</div>' +
         '<div class="endpoint-list">' +
           '<div class="endpoint-row"><span>Passcode Protection</span><span class="status-text status-ok">' + escapeHtml(passcodeNote) + '</span></div>' +
-          '<div class="endpoint-row"><span>Admin Route Path</span><span class="mono meta-inline">' + escapeHtml(env.adminPath || '/admin') + ' (ADMIN_ROUTE_SLUG)</span></div>' +
+          '<div class="endpoint-row"><span>Admin Route Path</span><span class="mono meta-inline">' + escapeHtml(env.adminPath || '/7e') + ' (ADMIN_ROUTE_SLUG)</span></div>' +
           '<div class="endpoint-row"><span>Internal Tool API Token</span><span class="meta-inline">' + (env.hasEnvApiToken ? 'Configured in .env (ADMIN_API_TOKEN)' : 'Not set — using interactive session tokens') + '</span></div>' +
           '<div class="endpoint-row"><span>Outbound Webhook</span><span class="meta-inline">' + (env.hasEnvWebhook ? 'Configured in .env (ADMIN_WEBHOOK_URL)' : (sd.integrations.webhookUrl ? 'Custom URL configured' : 'Not configured')) + '</span></div>' +
         '</div>' +

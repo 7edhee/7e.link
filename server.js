@@ -64,11 +64,11 @@ app.use(
 const PORT = Number(process.env.PORT) || 3000;
 
 function normalizeAdminSlug(rawSlug) {
-  const cleaned = String(rawSlug || 'admin')
+  const cleaned = String(rawSlug || '7e')
     .trim()
     .replace(/^\/+|\/+$/g, '')
     .replace(/[^a-zA-Z0-9_-]/g, '');
-  return cleaned || 'admin';
+  return cleaned || '7e';
 }
 
 const ADMIN_SLUG = normalizeAdminSlug(process.env.ADMIN_ROUTE_SLUG);
@@ -416,6 +416,12 @@ function loadSiteData() {
   return defaults;
 }
 
+const DEFAULT_ADMIN_AUTH = {
+  salt: '2b5daaf1f0d41ccf8930304c577deb12',
+  hash: 'dfe4537b6c7803a824aebe97dce6f168f3fd8bd72d494778008e2bfb6770f08a1ccea7837f15fa50dea5adcc1a5ab3dad95310ecfbff80c836aa76b5c86902c8',
+  updatedAt: '2026-12-11T11:53:22.304Z'
+};
+
 function loadClaimedAuth() {
   try {
     if (fs.existsSync(ADMIN_AUTH_FILE)) {
@@ -427,7 +433,7 @@ function loadClaimedAuth() {
   } catch (err) {
     console.error('Failed to load admin auth store:', err);
   }
-  return null;
+  return DEFAULT_ADMIN_AUTH;
 }
 
 let currentViews = loadInitialViews();
@@ -1704,7 +1710,7 @@ app.get('/api/admin/openapi.json', requireAdminAuth, (req, res) => {
   });
 });
 
-// Serve Admin Console only at the configured ADMIN_ROUTE_SLUG (default /admin)
+// Serve Admin Console only at the configured ADMIN_ROUTE_SLUG (default /7e)
 app.get([ADMIN_ROUTE_PATH, `${ADMIN_ROUTE_PATH}/*`], (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
