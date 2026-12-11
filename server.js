@@ -29,7 +29,12 @@ function loadLocalEnv() {
         val = val.slice(1, -1);
       }
       if (!/^[A-Z0-9_]+$/i.test(key)) continue;
-      if (process.env[key] === undefined || process.env[key] === '') {
+      if (
+        process.env[key] === undefined ||
+        process.env[key] === '' ||
+        process.env[key] === 'https://' ||
+        process.env[key] === 'http://'
+      ) {
         process.env[key] = val;
       }
     }
@@ -267,9 +272,9 @@ function createDefaultSiteData() {
     users: [
       {
         id: 'usr_owner',
-        name: '7edhee',
-        handle: '@7edhee',
-        email: '7e.adithyan@gmail.com',
+        name: (process.env.ADMIN_NAME || '').trim() || '7edhee',
+        handle: (process.env.ADMIN_HANDLE || '').trim() || '@7edhee',
+        email: (process.env.ADMIN_EMAIL || '').trim() || 'admin@domain.local',
         role: 'Owner',
         status: 'Active',
         createdAt: now
@@ -358,6 +363,24 @@ function loadSiteData() {
       if (!languagesMerged) {
         languagesMerged = defaults.languages;
       }
+      const usersMerged = Array.isArray(parsed.users) ? parsed.users : defaults.users;
+      const configuredAdminEmail = (process.env.ADMIN_EMAIL || '').trim();
+      const configuredAdminName = (process.env.ADMIN_NAME || '').trim();
+      const configuredAdminHandle = (process.env.ADMIN_HANDLE || '').trim();
+      const sanitizedUsers = usersMerged.map((u) => {
+        if (u.id === 'usr_owner' || u.role === 'Owner') {
+          let email = u.email;
+          if (configuredAdminEmail) {
+            email = configuredAdminEmail;
+          } else if (!email || !email.includes('@')) {
+            email = 'admin@domain.local';
+          }
+          const name = configuredAdminName || u.name;
+          const handle = configuredAdminHandle || u.handle;
+          return { ...u, name, handle, email };
+        }
+        return u;
+      });
       return {
         profile: { ...defaults.profile, ...(parsed.profile || {}) },
         about: aboutMerged,
@@ -366,7 +389,7 @@ function loadSiteData() {
         socials: Array.isArray(parsed.socials) ? parsed.socials : defaults.socials,
         projects: Array.isArray(parsed.projects) ? parsed.projects : defaults.projects,
         tracks: Array.isArray(parsed.tracks) ? parsed.tracks : defaults.tracks,
-        users: Array.isArray(parsed.users) ? parsed.users : defaults.users,
+        users: sanitizedUsers,
         settings: { ...defaults.settings, ...(parsed.settings || {}) },
         integrations: { ...defaults.integrations, ...(parsed.integrations || {}) },
         activityLog: Array.isArray(parsed.activityLog) ? parsed.activityLog : defaults.activityLog
@@ -469,7 +492,17 @@ function getEnvApiToken() {
 
 function getEnvWebhookUrl() {
   const val = process.env.ADMIN_WEBHOOK_URL;
-  return typeof val === 'string' && val.trim().length > 0 ? val.trim() : '';
+  if (typeof val === 'string' && val.trim().length > 0) {
+    const trimmed = val.trim();
+    if (
+      trimmed !== 'https://' &&
+      trimmed !== 'http://' &&
+      (trimmed.startsWith('https://') || trimmed.startsWith('http://'))
+    ) {
+      return trimmed;
+    }
+  }
+  return '';
 }
 
 function getAuthMode() {
@@ -698,12 +731,67 @@ async function dispatchWebhookEvent(eventName, payloadData) {
     return siteData.integrations.lastWebhookStatus;
   }
 
-  const body = JSON.stringify({
-    event: eventName,
-    timestamp: new Date().toISOString(),
-    data: payloadData
-  });
-  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(body).digest('hex');
+  const isDiscord =
+    check.url.includes('discord.com/api/webhooks') ||
+    check.url.includes('discordapp.com/api/webhooks');
+
+  let payloadObject;
+  if (isDiscord) {
+    let summaryText = `Admin action dispatched event: ${eventName}`;
+    const fields = [
+      { name: 'Event', value: `\`${eventName}\``, inline: true }
+    ];
+
+    if (payloadData && payloadData.message) {
+      summaryText = String(payloadData.message);
+    } else if (payloadData && payloadData.section) {
+      fields.push({ name: 'Section', value: `\`${payloadData.section}\``, inline: true });
+      if (payloadData.action) {
+        fields.push({ name: 'Action', value: `\`${payloadData.action}\``, inline: true });
+      }
+      if (payloadData.item && (payloadData.item.title || payloadData.item.name)) {
+        fields.push({
+          name: 'Item',
+          value: String(payloadData.item.title || payloadData.item.name),
+          inline: true
+        });
+      }
+    } else if (payloadData && payloadData.user) {
+      fields.push({
+        name: 'User',
+        value: `${payloadData.user.name || 'User'} (${payloadData.user.role || 'Member'})`,
+        inline: true
+      });
+    }
+
+    payloadObject = {
+      username: 'Portfolio Admin',
+      content: `**[Portfolio Notification]** Event \`${eventName}\``,
+      embeds: [
+        {
+          title: `Admin Event: ${eventName}`,
+          description: summaryText,
+          color: 0x111111,
+          fields,
+          timestamp: new Date().toISOString(),
+          footer: { text: 'Portfolio Admin Webhook' }
+        }
+      ]
+    };
+  } else {
+    payloadObject = {
+      event: eventName,
+      timestamp: new Date().toISOString(),
+      data: payloadData
+    };
+  }
+
+  const body = JSON.stringify(payloadObject);
+  const webhookSecret =
+    process.env.ADMIN_WEBHOOK_SECRET && process.env.ADMIN_WEBHOOK_SECRET.trim()
+      ? process.env.ADMIN_WEBHOOK_SECRET.trim()
+      : SESSION_SECRET;
+  const sig = crypto.createHmac('sha256', webhookSecret).update(body).digest('hex');
   const start = Date.now();
   try {
     const resp = await fetch(check.url, {
@@ -764,6 +852,8 @@ app.use((req, res, next) => {
     req.path === '/data' ||
     req.path.startsWith('/data/') ||
     req.path.startsWith('/.env') ||
+    req.path.startsWith('/.git') ||
+    req.path.startsWith('/.aistudio') ||
     BLOCKED_STATIC_PATHS.has(req.path)
   ) {
     return res.status(404).end();
@@ -835,10 +925,13 @@ app.get('/api/admin/auth/status', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const authCheck = isAuthorizedAdminRequest(req);
   const authMode = getAuthMode();
+  const preloadEnabled = process.env.ADMIN_PRELOAD_PASSCODE !== 'false';
+  const preloadedPasscode = preloadEnabled ? (getEnvPasscode() || '') : '';
   res.json({
     authenticated: authCheck.ok,
     setupRequired: authMode === 'setup',
-    authSource: authMode
+    authSource: authMode,
+    preloadedPasscode
   });
 });
 

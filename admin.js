@@ -135,8 +135,14 @@
           vaultSourceNote.textContent = 'Stored hashed on server';
           unlockForm.hidden = true;
           setupForm.hidden = false;
-          setupPasscodeInput.value = '';
-          setupConfirmInput.value = '';
+          if (status.preloadedPasscode) {
+            setupPasscodeInput.value = status.preloadedPasscode;
+            setupConfirmInput.value = status.preloadedPasscode;
+            vaultSourceNote.textContent = 'Passcode preloaded from .env';
+          } else {
+            setupPasscodeInput.value = '';
+            setupConfirmInput.value = '';
+          }
           setupPasscodeInput.focus();
         } else {
           vaultHeading.textContent = 'Admin Console Locked';
@@ -146,7 +152,12 @@
           vaultSourceNote.textContent = status.authSource === 'env' ? 'Passcode source: .env' : 'Passcode source: server store';
           setupForm.hidden = true;
           unlockForm.hidden = false;
-          unlockPasscodeInput.value = '';
+          if (status.preloadedPasscode) {
+            unlockPasscodeInput.value = status.preloadedPasscode;
+            vaultSourceNote.textContent = 'Passcode preloaded from .env';
+          } else {
+            unlockPasscodeInput.value = '';
+          }
           unlockPasscodeInput.focus();
         }
       })
